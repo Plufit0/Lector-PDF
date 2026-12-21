@@ -14,18 +14,26 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
+import importlib.machinery
 import importlib.util
 
 import pymupdf
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+# El programa es para Windows, pero la prueba tambien corre en Linux (con una
+# pantalla virtual). Lo que es propio de Windows ahi se saltea, avisando.
+WINDOWS = sys.platform == "win32"
 sys.path.insert(0, AQUI)
 import anotaciones as A
 import guia as G
 
-# lector.pyw no se puede importar con import normal por la extension.
+# lector.pyw no se puede importar con import normal por la extension. El
+# cargador va explicito: fuera de Windows ".pyw" no figura entre las extensiones
+# de Python y, sin el, la prueba no arrancaba (por ejemplo en una nube Linux).
 _spec = importlib.util.spec_from_file_location(
-    "lector", os.path.join(AQUI, "lector.pyw"))
+    "lector", os.path.join(AQUI, "lector.pyw"),
+    loader=importlib.machinery.SourceFileLoader("lector", os.path.join(AQUI, "lector.pyw")))
 lector = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lector)
 
@@ -57,6 +65,14 @@ def check(condicion, descripcion, detalle=""):
     print(("  OK   " if condicion else "  FALLA ") + descripcion + (("  -> " + detalle) if detalle else ""))
 
 
+def check_windows(condicion, descripcion, detalle=""):
+    """Comprobacion de algo que solo existe en Windows (cursores, portapapeles)."""
+    if WINDOWS:
+        check(condicion, descripcion, detalle)
+    else:
+        print("  (salteada, es de Windows) " + descripcion)
+
+
 COLOR_VERDE = (0.18, 0.62, 0.27)
 
 
@@ -65,6 +81,14 @@ class Evento:
 
     def __init__(self, x, y, delta=0, state=0):
         self.x, self.y, self.delta, self.state = x, y, delta, state
+
+
+def esperar(app, segundos):
+    """Deja correr la ventana un ratito (para lo que se programa con after)."""
+    fin = time.monotonic() + segundos
+    while time.monotonic() < fin:
+        app.update()
+        time.sleep(0.01)
 
 
 def pdf_de_prueba(ruta, paginas=3):
@@ -87,7 +111,7 @@ def main():
     app = lector.App()
     app.update()
     app.abrir_pdf(origen)
-    app.update()
+    esperar(app, 0.15)      # que ya haya corrido el "hoja entera" del arranque
     v = app.visor
     check(v is not None, "el visor abrio el PDF")
     v.zoom_ancho()
@@ -1029,12 +1053,12 @@ def main():
 
     print("\n== 8ag. Ocultar marcas: arriba, con estado y accion a la vista ==")
     empezar_limpio()
-    check(v.btn_ojo.master is v.barra, "el boton esta en la barra de arriba")
-    check(v.btn_ojo.cget("text") == "Ocultar marcas" and v.btn_ojo.cget("relief") == "raised",
+    check(str(v.btn_ojo).startswith(str(v.barra)), "el boton esta en la barra de arriba")
+    check(v.btn_ojo.cget("text") == "Ocultar marcas" and not v.btn_ojo.activo,
           "suelto dice \"Ocultar marcas\"", v.btn_ojo.cget("text"))
     v.toggle_ver_marcas()
-    check(v.btn_ojo.cget("text") == "Mostrar marcas" and v.btn_ojo.cget("relief") == "sunken",
-          "apretado queda hundido y dice \"Mostrar marcas\"", v.btn_ojo.cget("text"))
+    check(v.btn_ojo.cget("text") == "Mostrar marcas" and v.btn_ojo.activo,
+          "apretado queda marcado y dice \"Mostrar marcas\"", v.btn_ojo.cget("text"))
     v.toggle_ver_marcas()
     check(v.ver_marcas and v.btn_ojo.cget("text") == "Ocultar marcas", "y vuelve a soltarse")
 
@@ -1088,7 +1112,7 @@ def main():
     mx, my = v._manijas(0)["bd"]
     ex_, ey_ = int(mx - c.canvasx(0)), int(my - c.canvasy(0))
     c.event_generate("<Motion>", x=ex_, y=ey_)
-    check(str(c.cget("cursor")) == "size_nw_se",
+    check_windows(str(c.cget("cursor")) == "size_nw_se",
           "sobre la esquina, el cursor es la flecha diagonal de estirar", str(c.cget("cursor")))
     c.event_generate("<ButtonPress-1>", x=ex_, y=ey_)
     for k in range(1, 9):
@@ -1268,7 +1292,7 @@ def main():
     print("\n== 8an. Cursor de mano y ayuda nueva ==")
     check(lector.CURSOR_MANO != "fleur", "el programa trae su cursor de mano (mano.cur)")
     v._pan_inicio(Evento(400, 400))
-    check(str(v.canvas.cget("cursor")) == lector.CURSOR_MANO,
+    check_windows(str(v.canvas.cget("cursor")) == lector.CURSOR_MANO,
           "apretar la ruedita muestra la mano", str(v.canvas.cget("cursor")))
     v._pan_fin(Evento(400, 400))
     import ayuda
@@ -1330,7 +1354,7 @@ def main():
     v.guardar()
     app.update()
     check(app.clipboard_get() == "otra cosa", "guardar ya no pisa el portapapeles solo")
-    check(lector.copiar_archivo(destino),
+    check_windows(lector.copiar_archivo(destino),
           "\"Copiar archivo\" deja el PDF en el portapapeles (para Ctrl+V en el chat)")
     lector.idiomas.set_idioma("en", persistir=False)
     check(lector.ruta_libre(tmp, "doc").endswith("doc-feedback.pdf"),
@@ -1437,7 +1461,7 @@ def main():
     d.close()
     check(abs(x_final - 100) < 0.05, "guardar y reabrir varias veces no corre las notas",
           "x=%.3f" % x_final)
-    check(A.misma_ruta(g_dev, g_dev.upper()),
+    check_windows(A.misma_ruta(g_dev, g_dev.upper()),
           "reconoce el mismo archivo aunque cambien las mayusculas")
 
     print("\n== 11e. La devolucion se explica sola (hoja-guia) ==")
@@ -1670,9 +1694,274 @@ def main():
         check("contraseña" in str(e), "avisa en castellano que el PDF tiene contrasena",
               str(e)[:80])
 
+    print("\n== 17. Hojas giradas: todo cae donde se ve ==")
+    import io
+    import shutil
+    from PIL import Image, ImageChops, ImageDraw, ImageFont
+    import ocr
+    import estilo
+    import memoria
+
+    def tinta_de(pagina):
+        """Recuadro de lo que hay dibujado de verdad en la hoja."""
+        pix = pagina.get_pixmap(alpha=False)
+        im = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).convert("L")
+        return pymupdf.Rect(im.point(lambda x: 255 if x < 200 else 0).getbbox())
+
+    derecho = None
+    for giro in (0, 90, 180, 270):
+        ruta_g = os.path.join(tmp, "giro%d.pdf" % giro)
+        d = pymupdf.open()
+        pg = d.new_page(width=700, height=700)
+        pg.insert_text((72, 100), "Palabra", fontsize=20)
+        pg.set_rotation(giro)
+        d.save(ruta_g)
+        w = ocr.palabras(d[0])[0]
+        # 2 pt de margen: el borde suavizado de la letra se pasa un pixel.
+        check((pymupdf.Rect(w[:4]) + (-2, -2, 2, 2)).contains(tinta_de(d[0])),
+              "hoja girada %d: el texto se encuentra donde se ve" % giro,
+              "%s / tinta %s" % ([round(x) for x in w[:4]], [round(x) for x in tinta_de(d[0])]))
+        d.close()
+        dev = os.path.join(tmp, "giro%d-devolucion.pdf" % giro)
+        # Las marcas van lejos del texto, para comparar solo como quedan ellas.
+        frase_g = [(300.0, 300.0, 420.0, 316.0)]
+        A.guardar(ruta_g, dev, {0: [
+            {"tipo": "texto", "x": 300.0, "y": 380.0, "texto": "Nota que se lee derecha",
+             "color": (0.1, 0.44, 0.76), "ancla": {"rects": frase_g, "cita": "x"}},
+            {"tipo": "resaltado", "rects": [(300.0, 440.0, 420.0, 456.0)], "cita": "x",
+             "color": A.COLOR_RESALTADOR}]})
+        d = pymupdf.open(dev)
+        G.quitar_hojas(d)
+        pix = d[0].get_pixmap(alpha=False, clip=pymupdf.Rect(270, 290, 560, 470))
+        d.close()
+        im = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+        if derecho is None:
+            derecho = im
+        else:
+            dif = ImageChops.difference(im, derecho).convert("L").point(
+                lambda x: 255 if x > 90 else 0).histogram()[255]
+            check(dif < 60, "hoja girada %d: nota, resaltado y numero salen derechos" % giro,
+                  "%d pixeles distintos" % dif)
+
+    print("\n== 18. Hojas escaneadas (OCR) ==")
+    try:
+        letra_foto = ImageFont.load_default(size=40)
+    except Exception:
+        letra_foto = None
+
+    def escaneo(doc, texto, pie=None, giro=0):
+        im = Image.new("L", (1240, 1754), 255)
+        ImageDraw.Draw(im).text((150, 300), texto, fill=0, font=letra_foto)
+        im = im.rotate(giro, expand=True)
+        b = io.BytesIO()
+        im.save(b, "PNG")
+        p = doc.new_page(width=im.width * 0.48, height=im.height * 0.48)
+        p.insert_image(p.rect, stream=b.getvalue())
+        if pie:
+            p.insert_text((200, 820), pie, fontsize=8)
+        p.set_rotation(giro)
+
+    foto = os.path.join(tmp, "fotos.pdf")
+    d = pymupdf.open()
+    escaneo(d, "Perro amarillo corre rapido")
+    escaneo(d, "Gato celeste duerme mucho", pie="Escaneado con Aplicacion hoja 2")
+    escaneo(d, "Caballo verde salta alto", giro=270)
+    d.new_page().insert_text((72, 100), "Texto comun con la palabra pagina y tambien página")
+    d.save(foto)
+    d.close()
+    d = pymupdf.open(foto)
+    check(ocr.pendiente(d[0]) and not ocr.pendiente(d[3]),
+          "sabe cuales hojas hay que leer de la foto y cuales no")
+    leido = [" ".join(w[4] for w in ocr.palabras(d[k])) for k in range(3)]
+    check("amarillo" in leido[0], "lee el texto de una foto", leido[0])
+    check("celeste" in leido[1],
+          "tambien si el escaner le agrego un pie de texto (antes no la leia)", leido[1])
+    check("verde" in leido[2], "y si la foto viene girada", leido[2])
+    check(not ocr.pendiente(d[0]), "y no la vuelve a leer")
+    d.close()
+    check(ocr._ilegible([(0, 0, 1, 1, "\ue001\ue002\ue003\ufffd" * 5)])
+          and not ocr._ilegible([(0, 0, 1, 1, "acentos áéíóú ñandú — normales")]),
+          "distingue letras ilegibles de texto en castellano")
+    pal = [(0, 0, 1, 1, w) for w in "La PÁGINA siguiente habla de la página anterior".split()]
+    check(ocr.buscar(pal, "pagina") == [(1, 1), (6, 6)],
+          "buscar no distingue mayusculas ni tildes", str(ocr.buscar(pal, "pagina")))
+    check(ocr.buscar(pal, "página siguiente") == [(1, 2)], "y encuentra frases de varias palabras")
+
+    ocr._cache.clear()
+    app.abrir_pdf(foto)
+    esperar(app, 0.15)
+    v = app.visor
+    v._al_mover_mouse(Evento(300, 300))
+    check(not ocr._cache, "pasar el mouse por una foto no la lee (antes congelaba la ventana)")
+    v.abrir_busqueda()
+    v.entrada_buscar.insert(0, "verde salta")
+    v.buscar(1)
+    check("eyendo" in v.lbl_buscar.cget("text"), "Buscar avisa que esta leyendo las fotos",
+          v.lbl_buscar.cget("text"))
+    fin = time.monotonic() + 40
+    while v._busqueda["faltan"] and time.monotonic() < fin:
+        app.update()
+    app.update()
+    check(v.pno == 2 and "verde" in v._texto_sel, "y encuentra texto adentro de una foto",
+          "pagina %d, %r" % (v.pno + 1, v._texto_sel))
+    check(v.lbl_buscar.cget("text") == "1 de 1", "con la cuenta bien", v.lbl_buscar.cget("text"))
+    v.cerrar_busqueda()
+
+    print("\n== 19. Mis marcas ==")
+    v._limpiar_seleccion()
+    v.marcas.clear()
+    v.marcas[0] = [{"tipo": "texto", "x": 90.0, "y": 300.0, "texto": "primera", "color": (0, 0, 0)}]
+    v.marcas[3] = [{"tipo": "texto", "x": 90.0, "y": 500.0, "texto": "abajo", "color": (0, 0, 0)},
+                   {"tipo": "texto", "x": 90.0, "y": 200.0, "texto": "arriba", "color": (0, 0, 0)}]
+    v.toggle_lista()
+    app.update()
+    hojas = v.arbol.get_children()
+    check(len(hojas) == 2 and "(3)" in v.lbl_lista.cget("text"), "lista las marcas de todas las hojas")
+    check([v.arbol.item(k, "text").strip() for k in v.arbol.get_children(hojas[1])]
+          == ["arriba", "abajo"], "en el orden en que se leen")
+    x_, y_, w_, h_ = v.arbol.bbox("m3-1")
+    v._clic_lista(Evento(x_ + 5, y_ + h_ // 2))
+    app.update()
+    check(v.pno == 3 and v._marcas_seleccionadas()[0]["texto"] == "arriba",
+          "un clic lleva a esa marca y la deja elegida")
+    v._borrar_seleccion()
+    check("(2)" in v.lbl_lista.cget("text"), "la lista se actualiza sola", v.lbl_lista.cget("text"))
+    v.toggle_lista()
+    check(not v.lista.winfo_manager(), "y se cierra con el mismo boton")
+
+    print("\n== 20. La barra entra en ventanas angostas ==")
+    for ancho in (1500, 800):
+        app.state("normal")
+        app.geometry("%dx700" % ancho)
+        esperar(app, 0.2)
+        v._acomodar_barra()
+        app.update()
+        ancho_real = app.winfo_width()
+        botones = [w for g in v._grupos + [v._derecha] for w in g.winfo_children()]
+        afuera = [w for w in botones if not w.winfo_ismapped()
+                  or w.winfo_rootx() + w.winfo_width() > app.winfo_rootx() + ancho_real]
+        check(not afuera, "con %d de ancho se ven todos los botones" % ancho_real,
+              "%d afuera, reparto %s" % (len(afuera), v._reparto))
+    escala_antes = estilo._escala
+    estilo._escala = 1.5
+    check(estilo.px(lector.ANCHO_PANEL) == 387, "el panel crece con la escala de Windows")
+    estilo._escala = escala_antes
+
+    print("\n== 20b. Cambiar de idioma no pierde nada ==")
+    v.toggle_lista()
+    n = v.cuenta_marcas()
+    # Sin app.cambiar_idioma(): ese recuerda la eleccion y pisaria la del usuario.
+    lector.idiomas.set_idioma("en", persistir=False)
+    app._reconstruir_idioma()
+    app.update()
+    check(v.btn_modo["borrar"].cget("text") == "Erase" and v.cuenta_marcas() == n
+          and bool(v.lista.winfo_manager()) and "My marks" in v.lbl_lista.cget("text"),
+          "pasa a ingles con las marcas y la lista abierta")
+    lector.idiomas.set_idioma("es", persistir=False)
+    app._reconstruir_idioma()
+    app.update()
+    v.toggle_lista()
+
+    print("\n== 21. Seguir donde se dejo y recuperar marcas sin guardar ==")
+    carpeta_real = memoria._carpeta
+    memoria._carpeta = lambda: os.path.join(tmp, "datos")
+    memoria.ACTIVA = True
+    try:
+        v.marcas.clear()
+        v.firma_guardada = v._firma()
+        app.abrir_pdf(origen)
+        esperar(app, 0.15)
+        app.visor.ir_pagina(2)
+        app.volver_biblioteca()
+        app.abrir_pdf(origen)
+        esperar(app, 0.15)
+        v = app.visor
+        check(v.pno == 2, "reabre en la pagina donde se dejo", "pagina %d" % (v.pno + 1))
+        check("3" in v.pie.cget("text"), "y lo avisa abajo", v.pie.cget("text"))
+        v._agregar({"tipo": "texto", "x": 90.0, "y": 300.0, "texto": "no me pierdas",
+                    "color": (0.88, 0.19, 0.19)})
+        esperar(app, 1.8)
+        guardado = memoria._archivo_borrador(origen)
+        check(os.path.exists(guardado), "las marcas sin guardar quedan en un borrador")
+        copia = guardado + ".copia"
+        shutil.copy(guardado, copia)
+        # Salir y decir que no se guarde: el borrador se olvida.
+        lector.messagebox.askyesnocancel = _falso("askyesnocancel", False)
+        app.volver_biblioteca()
+        check(not os.path.exists(guardado), "si se elige no guardar, el borrador se borra")
+        # Un corte de luz: el borrador quedo escrito.
+        shutil.copy(copia, guardado)
+        app.abrir_pdf(origen)
+        esperar(app, 0.15)
+        v = app.visor
+        check([m["texto"] for l in v.marcas.values() for m in l] == ["no me pierdas"] and v.sucio,
+              "despues de un corte ofrece recuperarlas, y quedan como sin guardar")
+        recuperado = os.path.join(tmp, "recuperado-devolucion.pdf")
+        lector.filedialog.asksaveasfilename = lambda **kw: recuperado
+        v.guardar()
+        check(os.path.exists(recuperado) and not os.path.exists(guardado),
+              "al guardar, el borrador ya no hace falta")
+        with open(guardado, "w") as f:
+            f.write("{esto no es un borrador")
+        check(memoria.leer_borrador(origen) is None, "un borrador roto no molesta")
+    finally:
+        memoria.ACTIVA = False
+        memoria._carpeta = carpeta_real
+
+    print("\n== 22. PDF con contrasena ==")
+    claves = ["mala", "clave123"]
+    lector.simpledialog.askstring = lambda *a, **kw: claves.pop(0) if claves else None
+    app.abrir_pdf(protegido)
+    esperar(app, 0.15)
+    v = app.visor
+    check(v.ruta == protegido and v.doc.page_count == 1, "pide la clave hasta que abre")
+    v._agregar({"tipo": "texto", "x": 90.0, "y": 300.0, "texto": "ok", "color": (0, 0, 0)})
+    sin_clave = os.path.join(tmp, "protegido-devolucion.pdf")
+    lector.filedialog.asksaveasfilename = lambda **kw: sin_clave
+    v.guardar()
+    d = pymupdf.open(sin_clave)
+    check(not d.needs_pass and d.page_count == 2, "la devolucion sale sin clave, para la IA")
+    d.close()
+    d = pymupdf.open(protegido)
+    check(bool(d.needs_pass), "y el original sigue protegido")
+    d.close()
+    app.abrir_pdf(protegido)    # sin mas claves = "Cancelar"
+    check(app.visor is v, "cancelar no cierra lo que estaba abierto")
+
+    print("\n== 23. Un guardado que falla no rompe la copia anterior ==")
+    with open(sin_clave, "rb") as f:
+        antes_bytes = f.read()
+    reemplazar = A.os.replace
+
+    def replace_roto(*a):
+        raise OSError("disco lleno")
+    A.os.replace = replace_roto
+    try:
+        A.guardar(origen, sin_clave, {})
+        fallo = False
+    except OSError:
+        fallo = True
+    finally:
+        A.os.replace = reemplazar
+    with open(sin_clave, "rb") as f:
+        check(fallo and f.read() == antes_bytes, "avisa el error y la copia queda como estaba")
+    check(not os.path.exists(sin_clave + ".tmp-lector"), "sin dejar basura al lado")
+
+    print("\n== 24. Con muchas notas el mouse sigue liviano ==")
+    muchas = [{"tipo": "texto", "x": 50.0, "y": 10.0 + k * 15, "color": (0, 0, 0),
+               "texto": "nota %d " % k + "palabra " * 30} for k in range(40)]
+    for mk in muchas:
+        A.rect_marca(mk)
+    t0 = time.perf_counter()
+    for mk in muchas:
+        A.rect_marca(mk)
+    ms = (time.perf_counter() - t0) * 1000
+    check(ms < 20, "medir 40 notas en cada movimiento no se siente", "%.1f ms" % ms)
+
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.
-    esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar")
+    esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar",
+                 "askyesno: Marcas sin guardar")
     inesperados = [d for d in dialogos if not d.startswith(esperados)]
     check(not inesperados, "el programa no tuvo que mostrar ningun error por su cuenta",
           " || ".join(inesperados)[:300])

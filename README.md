@@ -33,11 +33,16 @@ y listo: no hace falta copiar ningún mensaje aparte.
   se ajustan solas a su texto; sus manijas cambian el tamaño del recuadro y el
   panel, el tamaño de letra.
 - **Ocultar las marcas** un momento para leer el documento limpio.
-- **Buscar** texto en el documento y comentar lo encontrado.
+- **Buscar** texto en el documento, también en hojas escaneadas y sin importar
+  las tildes, y comentar lo encontrado.
+- **Mis marcas**: la lista de todo lo que marcaste; un clic te lleva a cada una.
 - **Guardar** como en cualquier editor: la primera vez elegís el nombre de la
   copia y después `Ctrl+S` guarda encima. **Copiar archivo** deja el PDF listo
   para pegarlo en el chat con `Ctrl+V`.
-- La lista de PDFs abre en **la última carpeta que usaste**.
+- La lista de PDFs abre en **la última carpeta que usaste**, y cada PDF, en **la
+  página donde lo dejaste**.
+- Si se corta la luz, al reabrir el PDF te ofrece **recuperar las marcas** sin guardar.
+- Abre PDFs **con contraseña** (te la pide; la copia con tus marcas sale sin ella).
 - Interfaz en **español e inglés** (botón *English / Español*).
 
 ### Atajos principales
@@ -52,6 +57,7 @@ y listo: no hace falta copiar ningún mensaje aparte.
 | Zoom hacia el mouse | `Ctrl` + rueda |
 | Hoja entera / tamaño real / ancho | `Ctrl+0` / `Ctrl+1` / `Ctrl+2` |
 | Buscar | `Ctrl+F`, `Enter` o `F3` para el siguiente |
+| Mis marcas (la lista) | `Ctrl+L` |
 | Deshacer / Rehacer | `Ctrl+Z` / `Ctrl+Y` |
 | Copiar / cortar / pegar marcas | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
 | Elegir todas las marcas | `Ctrl+A` |
@@ -130,14 +136,17 @@ saca la hoja-guía y los números, y los vuelve a hacer al guardar.
 | `leer_devolucion.py` | el lector de devoluciones que corre el agente |
 | `idiomas.py` | todos los textos de la interfaz, en español e inglés |
 | `ayuda.py` | la ayuda del botón `?` (F1): pasos y atajos |
+| `estilo.py` | colores, botones e iconos |
+| `memoria.py` | página donde quedó cada PDF y borrador de las marcas sin guardar |
 | `errores.py` | registro de errores de la sesión |
 | `mano.cur` | el cursor de mano para arrastrar la hoja |
-| `autotest.py` | pruebas automáticas: `python autotest.py` |
+| `autotest.py` | pruebas automáticas: `python autotest.py` (en Linux: `xvfb-run python3 autotest.py`) |
 | `instalar.ps1` | copia el programa a Program Files (desde el código) |
 | `armar_exe.ps1` + `LectorPDF.spec` | arman `LectorPDF.exe` |
 
-Nada se escribe junto al programa: el registro de errores, el idioma elegido y
-la última carpeta van a `%LOCALAPPDATA%\LectorPDF`.
+Nada se escribe junto al programa: el registro de errores, el idioma elegido, la
+última carpeta, la página de cada PDF y el borrador de marcas sin guardar van a
+`%LOCALAPPDATA%\LectorPDF`, y no salen de tu PC.
 
 ---
 
@@ -169,11 +178,16 @@ chat and that's it: no separate message to copy.
 - **Move, copy, recolor, rename, merge and delete** marks. Notes fit their text
   by themselves; their handles change the box size and the panel, the text size.
 - **Hide your marks** for a moment to read the clean document.
-- **Find** text in the document and comment on what you found.
+- **Find** text in the document, scanned pages included and ignoring accents, and
+  comment on what you found.
+- **My marks**: the list of everything you marked; one click takes you to each one.
 - **Save** like in any editor: the first time you choose the copy's name, and
   then `Ctrl+S` saves over it. **Copy file** gets the PDF ready to paste in the
   chat with `Ctrl+V`.
-- The PDF list opens in **the last folder you used**.
+- The PDF list opens in **the last folder you used**, and each PDF on **the page
+  where you left off**.
+- If the power goes out, reopening the PDF offers to **recover unsaved marks**.
+- Opens **password-protected** PDFs (it asks; the marked copy is saved without it).
 - Interface in **Spanish and English** (*English / Español* button).
 
 ### Main shortcuts
@@ -188,6 +202,7 @@ chat and that's it: no separate message to copy.
 | Zoom toward the mouse | `Ctrl` + wheel |
 | Whole page / actual size / width | `Ctrl+0` / `Ctrl+1` / `Ctrl+2` |
 | Find | `Ctrl+F`, `Enter` or `F3` for the next one |
+| My marks (the list) | `Ctrl+L` |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Y` |
 | Copy / cut / paste marks | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
 | Select all marks | `Ctrl+A` |
@@ -265,11 +280,14 @@ the guide page and the numbers, and rebuilds them when saving.
 | `leer_devolucion.py` | the returned-file reader the agent runs |
 | `idiomas.py` | every interface text, in Spanish and English |
 | `ayuda.py` | the help behind the `?` button (F1): steps and shortcuts |
+| `estilo.py` | colors, buttons and icons |
+| `memoria.py` | last page of each PDF and draft of the unsaved marks |
 | `errores.py` | session error log |
 | `mano.cur` | the hand cursor for dragging the sheet |
 | `autotest.py` | automated tests: `python autotest.py` |
 | `instalar.ps1` | copies the program to Program Files (from source) |
 | `armar_exe.ps1` + `LectorPDF.spec` | build `LectorPDF.exe` |
 
-Nothing is written next to the program: the error log, the chosen language and
-the last folder go to `%LOCALAPPDATA%\LectorPDF`.
+Nothing is written next to the program: the error log, the chosen language, the
+last folder, the last page of each PDF and the draft of unsaved marks go to
+`%LOCALAPPDATA%\LectorPDF`, and never leave your PC.

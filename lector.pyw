@@ -55,13 +55,22 @@ DECISIONES DE DISENO (leer antes de cambiar nada):
 9. LA LETRA SUBRAYADA DE CADA HERRAMIENTA ES SU ATAJO (S, D, T, B; en ingles
    S, D, T, E). Anda la letra sola y tambien Alt + letra, como en Windows.
    Seleccionar va primero en la barra: es la de entrada.
+
+10. LA BARRA SE PARTE EN RENGLONES (dic-2026). En una notebook, y mas con la
+   letra de Windows al 125%, los botones no entraban en un renglon y los ultimos
+   (zoom, paginas, Buscar) quedaban afuera de la ventana, imposibles de tocar.
+   Ahora los grupos que no entran bajan a un segundo renglon (_acomodar_barra).
+
+11. EN UNA HOJA ESCANEADA, LEER EL TEXTO TARDA. Solo se hace cuando hace falta
+   (elegir texto, buscar, guardar), avisando abajo. Nunca por pasar el mouse.
 """
 
 import os
+import re
 import sys
 import subprocess
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 from tkinter import font as tkfont
 
 # El modulo de idiomas se importa aparte y ANTES del bloque de abajo: no depende
@@ -85,6 +94,9 @@ try:
     import ocr
     import errores
     import ayuda
+    import memoria
+    import estilo
+    from estilo import Boton, px
 except Exception as _e:      # noqa: BLE001 - se reporta abajo, en main()
     _ERROR_IMPORT = _e
 
@@ -174,9 +186,8 @@ COLORES = [
 GROSOR_FINO = 2.0
 GROSOR_GRUESO = 6.0
 
-FONDO_CANVAS = "#6E7378"
-FONDO_BARRA = "#ECEDEE"
-# Ancho del panel de propiedades. Va superpuesto sobre la hoja, no al costado.
+# Ancho del panel de propiedades (a 100%; se agranda con la escala de Windows,
+# ver estilo.px). Va superpuesto sobre la hoja, no al costado.
 ANCHO_PANEL = 258
 # Aire arriba y abajo de la hoja dentro del visor, en pixeles de pantalla. Sin
 # esto la hoja queda pegada al borde y cuesta ver donde empieza y termina; un
@@ -199,11 +210,6 @@ CURSOR_MANO = ("{@%s}" % _RUTA_MANO.replace("\\", "/")) if os.path.isfile(_RUTA_
 # Office. Se arrastra sobre el texto del documento y queda pintado de amarillo;
 # con una frase ya elegida, R la resalta de una.
 HERRAMIENTAS = ("seleccionar", "dibujar", "texto", "resaltar", "borrar")
-# Iconos clasicos de Deshacer / Rehacer: los de la letra de iconos de Windows
-# (la misma de las apps del sistema). Si la letra no esta, flechas curvas.
-ICONOS_LETRAS = ("Segoe Fluent Icons", "Segoe MDL2 Assets")
-ICONO_DESHACER = ("", "↶")
-ICONO_REHACER = ("", "↷")
 # Manijas de una nota elegida: 4 esquinas y 4 costados, como en cualquier
 # editor. Todas cambian el TAMANO DE LA CAJA (nunca la letra: eso va en el
 # panel). Mientras se arrastra, la caja mide exacto lo pedido; al soltar se
@@ -290,8 +296,14 @@ class Globito:
             self._ventana = tk.Toplevel(self.widget)
             self._ventana.wm_overrideredirect(True)
             self._ventana.wm_geometry("+%d+%d" % (x, y))
-            tk.Label(self._ventana, text=t(self.clave), bg="#FFFFE6", fg="#1F2328",
-                     relief="solid", bd=1, font=("Segoe UI", 9), padx=7, pady=3).pack()
+            tk.Label(self._ventana, text=t(self.clave), bg="#2B3138", fg="white",
+                     font=("Segoe UI", 9), padx=px(8), pady=px(4)).pack()
+            # Que no se salga por la derecha (pasaba con Guardar).
+            ancho = self._ventana.winfo_reqwidth()
+            if x + ancho > self.widget.winfo_toplevel().winfo_rootx() \
+                    + self.widget.winfo_toplevel().winfo_width():
+                x = max(0, self.widget.winfo_rootx() + self.widget.winfo_width() - ancho)
+                self._ventana.wm_geometry("+%d+%d" % (x, y))
         except Exception:
             self._ventana = None
 
@@ -355,22 +367,27 @@ class Biblioteca(ttk.Frame):
     def _construir(self):
         """Arma los widgets. Aparte del __init__ para poder rehacerlos al cambiar
         de idioma sin perder la carpeta que se estaba mirando (ver retraducir)."""
-        barra = ttk.Frame(self, padding=(12, 10))
+        barra = tk.Frame(self, bg=estilo.BARRA, padx=px(16), pady=px(12))
         barra.pack(fill="x")
-        self.lbl = ttk.Label(barra, text="", font=("Segoe UI", 14, "bold"))
-        self.lbl.pack(side="left")
+        tk.Frame(self, bg=estilo.BORDE, height=1).pack(fill="x")
         # Boton para pasar de espanol a ingles y al reves.
-        ttk.Button(barra, text=t("boton_idioma"),
-                   command=self.app.cambiar_idioma).pack(side="right", padx=(6, 0))
-        ttk.Button(barra, text=t("bib_abrir_archivo"),
-                   command=self.app.abrir_archivo).pack(side="right")
-        ttk.Button(barra, text=t("bib_otra_carpeta"),
-                   command=self.elegir_carpeta).pack(side="right", padx=6)
-        ttk.Button(barra, text=t("bib_actualizar"),
-                   command=lambda: self.refrescar(self._ruta_elegida())).pack(side="right")
+        Boton(barra, t("boton_idioma"), self.app.cambiar_idioma).pack(side="right")
+        ay = Boton(barra, "?", self.app.mostrar_ayuda, font=("Segoe UI", 10, "bold"))
+        ay.pack(side="right", padx=px(4))
+        Globito(ay, "tip_ayuda")
+        Boton(barra, t("bib_abrir_archivo"), self.app.abrir_archivo,
+              clase="suave").pack(side="right", padx=(0, px(8)))
+        Boton(barra, t("bib_otra_carpeta"), self.elegir_carpeta, icono="carpeta",
+              clase="suave").pack(side="right", padx=px(6))
+        Boton(barra, t("bib_actualizar"), lambda: self.refrescar(self._ruta_elegida())
+              ).pack(side="right")
+        # El titulo va ultimo: si la ventana es angosta se corta el, no los botones.
+        self.lbl = tk.Label(barra, text="", bg=estilo.BARRA, fg=estilo.TINTA, anchor="w",
+                            font=("Segoe UI", 15, "bold"))
+        self.lbl.pack(side="left", fill="x", expand=True)
 
         # Filtro: se escribe y la lista muestra solo los nombres que lo tienen.
-        fila = ttk.Frame(self, padding=(12, 0, 12, 6))
+        fila = ttk.Frame(self, padding=(px(16), px(12), px(16), px(8)))
         fila.pack(fill="x")
         ttk.Label(fila, text=t("bib_filtrar")).pack(side="left")
         self.filtro = tk.StringVar()
@@ -379,28 +396,41 @@ class Biblioteca(ttk.Frame):
         entrada.bind("<Down>", lambda e: (self.tabla.focus_set(), "break")[1])
         entrada.bind("<Return>", lambda e: self.abrir_seleccion())
 
-        cuerpo = ttk.Frame(self, padding=(12, 0, 12, 8))
-        cuerpo.pack(fill="both", expand=True)
+        # El pie se empaqueta antes que la tabla: en una ventana baja, lo que se
+        # achica es la lista y no el boton Abrir.
+        pie = ttk.Frame(self, padding=(px(16), px(4), px(16), px(12)))
+        pie.pack(side="bottom", fill="x")
+        cuerpo = tk.Frame(self, bg="white", highlightthickness=1,
+                          highlightbackground=estilo.BORDE,
+                     highlightcolor=estilo.BORDE)
+        cuerpo.pack(fill="both", expand=True, padx=px(16), pady=(0, px(6)))
         cols = ("nombre", "fecha", "tamano")
-        self.tabla = ttk.Treeview(cuerpo, columns=cols, show="headings", selectmode="browse")
+        # La primera columna es solo el icono: rojo un PDF comun, con un lapiz
+        # encima una devolucion (se distinguen de un vistazo).
+        self.tabla = ttk.Treeview(cuerpo, columns=cols, show=("tree", "headings"),
+                                  selectmode="browse")
+        self.tabla.column("#0", width=px(52), minwidth=px(52), stretch=False)
         for col in cols:
+            self.tabla.heading(col, anchor="e" if col == "tamano" else "w")
             self.tabla.heading(col, command=lambda c=col: self._ordenar_por(c))
-        self.tabla.column("nombre", width=620, anchor="w")
-        self.tabla.column("fecha", width=170, anchor="w")
-        self.tabla.column("tamano", width=110, anchor="e")
+        self.tabla.column("nombre", width=px(620), anchor="w")
+        self.tabla.column("fecha", width=px(170), anchor="w", stretch=False)
+        self.tabla.column("tamano", width=px(110), anchor="e", stretch=False)
         sb = ttk.Scrollbar(cuerpo, orient="vertical", command=self.tabla.yview)
         self.tabla.configure(yscrollcommand=sb.set)
-        self.tabla.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
+        self.tabla.pack(side="left", fill="both", expand=True)
+        # Con la lista vacia, el aviso va en el medio y no solo abajo en chiquito.
+        self.vacio = tk.Label(cuerpo, text="", bg="white", fg=estilo.GRIS,
+                              font=("Segoe UI", 12))
 
         self.tabla.bind("<Double-1>", lambda e: self.abrir_seleccion())
         self.tabla.bind("<Return>", lambda e: self.abrir_seleccion())
 
-        pie = ttk.Frame(self, padding=(12, 0, 12, 12))
-        pie.pack(fill="x")
-        self.estado = ttk.Label(pie, text="", foreground="#555")
+        self.estado = ttk.Label(pie, text="", foreground=estilo.GRIS)
         self.estado.pack(side="left")
-        ttk.Button(pie, text=t("bib_abrir"), command=self.abrir_seleccion).pack(side="right")
+        Boton(pie, t("bib_abrir"), self.abrir_seleccion, clase="primario",
+              font=("Segoe UI", 9, "bold"), padx=px(22)).pack(side="right")
         # El filtro se engancha al final, cuando la tabla ya existe.
         self.filtro.trace_add("write", lambda *_: self._poblar())
 
@@ -481,10 +511,16 @@ class Biblioteca(ttk.Frame):
         self.archivos = []
         for ruta, nombre, mtime, size in filas:
             fecha = datetime.datetime.fromtimestamp(mtime).strftime("%d/%m/%Y %H:%M")
-            self.tabla.insert("", "end", values=(nombre, fecha, tamano_legible(size)))
+            base = os.path.splitext(nombre)[0].lower()
+            marcado = any(re.search(re.escape(suf) + r"(-\d+)?$", base)
+                          for suf in SUFIJOS_DEVOLUCION)
+            self.tabla.insert("", "end",
+                              image=estilo.imagen(self, "pdf_marcado" if marcado else "pdf",
+                                                  lado=20), values=(nombre, fecha, tamano_legible(size)))
             self.archivos.append(ruta)
 
         if self.archivos:
+            self.vacio.place_forget()
             # Al volver de un PDF, queda elegido el que se estaba mirando.
             # misma_ruta: el dialogo de Windows devuelve la ruta con "/" y la
             # lista la tiene con "\": comparadas como texto no coincidian.
@@ -502,8 +538,10 @@ class Biblioteca(ttk.Frame):
             else:
                 self.estado.config(text=t("bib_cuenta") % len(self.archivos))
         else:
-            self.estado.config(text=t("bib_sin_pdfs") if not self._entradas
-                               else t("bib_sin_coincidencias"))
+            aviso = t("bib_sin_pdfs") if not self._entradas else t("bib_sin_coincidencias")
+            self.estado.config(text="")
+            self.vacio.config(text=aviso)
+            self.vacio.place(relx=0.5, rely=0.4, anchor="center")
 
     def abrir_seleccion(self):
         ruta = self._ruta_elegida()
@@ -516,11 +554,12 @@ class Biblioteca(ttk.Frame):
 class Visor(ttk.Frame):
     """Pantalla de lectura y marcado."""
 
-    def __init__(self, app, ruta):
+    def __init__(self, app, ruta, clave=None):
         super().__init__(app.contenedor)
         self.app = app
         self.ruta = ruta
-        self.doc, self.marcas = A.abrir_para_editar(ruta)
+        self.clave = clave          # la contrasena del PDF, si tiene
+        self.doc, self.marcas = A.abrir_para_editar(ruta, clave)
         if self.doc.page_count < 1:
             self.doc.close()
             raise ValueError(t("v_pdf_sin_paginas"))
@@ -533,7 +572,7 @@ class Visor(ttk.Frame):
         # letra grande tiene el boton "Ancho".
         self.modo_zoom = "pagina"          # "pagina" | "ancho" | "libre"
         self.ox = 0                 # corrimiento horizontal para centrar la hoja
-        self.oy = CUSHION_HOJA      # colchon vertical arriba de la hoja
+        self.oy = px(CUSHION_HOJA)  # colchon vertical arriba de la hoja
         self.ver_marcas = True      # el "ojito": mostrar u ocultar las marcas propias
         self.modo = "seleccionar"
         self.color = COLORES[0][1]
@@ -586,7 +625,16 @@ class Visor(ttk.Frame):
         self._region = (0, 0)           # tamano total del area desplazable
         self._clave_imagen = None
         self._tam_imagen = (0, 0)
-        self._busqueda = {"q": None, "aciertos": [], "i": -1}
+        # aciertos: [(pagina, (inicio, fin) de sus palabras)]; faltan: hojas
+        # escaneadas que todavia no se leyeron; esperando: hacia donde ir cuando
+        # aparezca el primero; ultimo: lo que repite F3 con la barra cerrada.
+        self._busqueda = {"q": None, "aciertos": [], "i": -1, "faltan": [],
+                          "esperando": 0, "ultimo": ""}
+        self._cache_palabras = []
+        self._cache_palabras_pno = None
+        self._ocr_pendiente = None      # pagina escaneada que todavia no se leyo
+        self._borrador = None           # aviso programado para escribir el borrador
+        self.ver_lista = False          # el panel "Mis marcas"
         self.dialogo_guardado = None
         # Estado con el que quedo el archivo en disco: todo lo que difiera
         # de esto es un cambio sin guardar.
@@ -609,7 +657,8 @@ class Visor(ttk.Frame):
         # El panel de propiedades se arma ahora pero no se muestra: aparece solo
         # cuando hay algo seleccionado, para no comerle ancho a la hoja.
         self.panel = self._armar_panel(cuerpo)
-        self.canvas = tk.Canvas(cuerpo, bg=FONDO_CANVAS, highlightthickness=0, cursor="arrow")
+        self.lista = self._armar_lista(cuerpo)
+        self.canvas = tk.Canvas(cuerpo, bg=estilo.LIENZO, highlightthickness=0, cursor="arrow")
         self.vsb = ttk.Scrollbar(cuerpo, orient="vertical", command=self.canvas.yview)
         # Barra horizontal: aparece sola cuando la hoja es mas ancha que la
         # ventana (antes solo se podia ir de costado con Shift+rueda).
@@ -625,7 +674,7 @@ class Visor(ttk.Frame):
         # quieras la nota...") o para confirmar algo ("Guardado en...").
         pie_barra = ttk.Frame(self)
         pie_barra.pack(fill="x")
-        self.pie = ttk.Label(pie_barra, text="", padding=(10, 4), foreground="#333")
+        self.pie = ttk.Label(pie_barra, text="", padding=(px(12), px(4)), foreground=estilo.GRIS)
         self.pie.pack(side="left", fill="x")
 
         self.canvas.bind("<Configure>", self._al_redimensionar)
@@ -675,113 +724,157 @@ class Visor(ttk.Frame):
         self._pintar_botones()
         self.render(y)
         self._refrescar_panel()
+        self._mostrar_lista(self.ver_lista)
 
     # ------------------------------------------------------------- barra ----
 
-    def _boton(self, padre, texto, comando, ancho=None, tip=None, **kw):
-        """Boton de la barra. Todos del mismo tipo (antes se mezclaban dos
-        estilos), ninguno toma el foco del teclado (si lo tomaba, Espacio o
-        Enter lo volvian a apretar) y cada uno con su cartel."""
-        bt = tk.Button(padre, text=texto, command=comando, takefocus=0, **kw)
-        if ancho:
-            bt.config(width=ancho)
+    def _boton(self, padre, texto, comando, tip=None, **kw):
+        """Boton de la barra: todos iguales (ver estilo.Boton), ninguno toma el
+        foco del teclado (si lo tomaba, Espacio o Enter lo volvian a apretar) y
+        cada uno con su cartel."""
+        bt = Boton(padre, texto, comando, **kw)
         if tip:
             Globito(bt, tip)
         return bt
 
     def _armar_barra(self):
-        b = ttk.Frame(self, padding=(8, 6))
+        b = tk.Frame(self, bg=estilo.BARRA)
         b.pack(fill="x")
+        tk.Frame(self, bg=estilo.BORDE, height=1).pack(fill="x")
         self.barra = b
         B = self._boton
+        # Los renglones van primero para que los botones queden por encima.
+        self._filas = [tk.Frame(b, bg=estilo.BARRA) for _ in range(4)]
+        self._grupos = []
 
-        # Lo de la derecha se empaqueta PRIMERO: en una pantalla angosta, lo que
-        # se corta es lo ultimo empaquetado, y Guardar no se puede perder.
-        # Guardar es un boton partido, como en Office: el grande guarda, la
-        # flechita al lado ofrece "Guardar como...".
-        self.btn_guardar_mas = B(b, "▼", self._menu_guardar, 2, "tip_guardar_mas",
-                                 font=("Segoe UI", 7))
-        self.btn_guardar_mas.pack(side="right")
-        self.btn_guardar = B(b, t("v_guardar"), self.guardar, 10, "tip_guardar",
-                             font=("Segoe UI", 9, "bold"))
-        self.btn_guardar.pack(side="right")
-        B(b, "?", self.mostrar_ayuda, 3, "tip_ayuda",
-          font=("Segoe UI", 10, "bold")).pack(side="right", padx=6)
-        # Boton para pasar de espanol a ingles y al reves.
-        B(b, t("boton_idioma"), self.app.cambiar_idioma, 8,
-          "tip_idioma").pack(side="right", padx=(0, 6))
+        def grupo(separador=True):
+            g = tk.Frame(b, bg=estilo.BARRA)
+            g.separador = tk.Frame(g, bg=estilo.BORDE if separador else estilo.BARRA, width=1)
+            g.separador.pack(side="left", fill="y", padx=px(5) if separador else 0, pady=px(4))
+            self._grupos.append(g)
+            return g
 
-        B(b, t("v_carpeta"), self.app.volver_biblioteca, 10, "tip_carpeta").pack(side="left")
-        ttk.Separator(b, orient="vertical").pack(side="left", fill="y", padx=8)
+        # Lo de la derecha queda siempre en el primer renglon: Guardar no se
+        # puede perder. Es un boton partido, como en Office: el grande guarda,
+        # la flechita al lado ofrece "Guardar como...".
+        der = tk.Frame(b, bg=estilo.BARRA)
+        self._derecha = der
+        B(der, t("boton_idioma"), self.app.cambiar_idioma, "tip_idioma").pack(side="left")
+        B(der, "?", self.mostrar_ayuda, "tip_ayuda",
+          font=("Segoe UI", 10, "bold")).pack(side="left", padx=px(4))
+        self.btn_guardar = B(der, " " + t("v_guardar"), self.guardar, "tip_guardar",
+                             icono="guardar", clase="primario", font=("Segoe UI", 9, "bold"),
+                             padx=px(12))
+        self.btn_guardar.pack(side="left", fill="y")
+        self.btn_guardar_mas = B(der, "", self._menu_guardar, "tip_guardar_mas",
+                                 icono="abajo", clase="primario", padx=px(5))
+        self.btn_guardar_mas.pack(side="left", fill="y", padx=(1, 0))
+
+        g = grupo(False)
+        B(g, t("v_carpeta"), self.app.volver_biblioteca, "tip_carpeta",
+          icono="anterior").pack(side="left")
 
         # Herramientas: Seleccionar primero, y la primera letra subrayada, que
         # es su atajo (decision 9).
+        g = grupo()
         self.btn_modo = {}
         for clave in HERRAMIENTAS:
-            bt = B(b, t("modo_" + clave), lambda c=clave: self.set_modo(c),
-                   11 if clave == "seleccionar" else (9 if clave == "resaltar" else 8),
-                   "tip_" + clave,
-                   relief="raised", underline=0)
-            bt.pack(side="left", padx=2)
+            bt = B(g, t("modo_" + clave), lambda c=clave: self.set_modo(c), "tip_" + clave,
+                   icono=clave, underline=0)
+            bt.pack(side="left", padx=1)
             self.btn_modo[clave] = bt
 
-        ttk.Separator(b, orient="vertical").pack(side="left", fill="y", padx=8)
+        g = grupo()
         self.btn_color = []
         for nombre, col in COLORES:
-            bt = B(b, "", lambda c=col: self.set_color(c), 3, "color_" + nombre.lower(),
-                   bg=a_hex(col), activebackground=a_hex(col), relief="raised", bd=2)
-            bt.pack(side="left", padx=1)
+            bt = B(g, "", lambda c=col: self.set_color(c), "color_" + nombre.lower(),
+                   icono="punto", tinta=a_hex(col), padx=px(3))
+            bt.pack(side="left")
             self.btn_color.append((bt, col))
-
-        self.btn_grosor = B(b, t("v_grueso"), self.toggle_grosor, 7, "tip_grueso")
-        self.btn_grosor.pack(side="left", padx=(8, 2))
-        # Deshacer / Rehacer con sus iconos clasicos (flecha curva), como en
-        # Office o Acrobat; el cartel dice que hacen y su atajo.
-        letra = next((f for f in ICONOS_LETRAS if f in tkfont.families(self)), None)
-        k = 0 if letra else 1
-        fuente = (letra, 12) if letra else ("Segoe UI Symbol", 13)
-        self.btn_deshacer = B(b, ICONO_DESHACER[k], self.deshacer, 3, "tip_deshacer", font=fuente)
-        self.btn_deshacer.pack(side="left", padx=(8, 1))
-        self.btn_rehacer = B(b, ICONO_REHACER[k], self.rehacer, 3, "tip_rehacer", font=fuente)
+        self.btn_grosor = B(g, t("v_grueso"), self.toggle_grosor, "tip_grueso")
+        self.btn_grosor.pack(side="left", padx=(px(4), 0))
+        self.btn_deshacer = B(g, "", self.deshacer, "tip_deshacer", icono="deshacer", padx=px(6))
+        self.btn_deshacer.pack(side="left", padx=(px(4), 0))
+        self.btn_rehacer = B(g, "", self.rehacer, "tip_rehacer", icono="rehacer", padx=px(6))
         self.btn_rehacer.pack(side="left")
 
-        ttk.Separator(b, orient="vertical").pack(side="left", fill="y", padx=8)
-        B(b, "-", lambda: self.set_zoom(self.zoom / 1.2), 3, "tip_alejar").pack(side="left")
-        self.btn_pagina = B(b, t("v_pagina"), self.zoom_pagina, 7, "tip_pagina")
-        self.btn_pagina.pack(side="left", padx=2)
-        self.btn_ancho = B(b, t("v_ancho"), self.zoom_ancho, 7, "tip_ancho")
-        self.btn_ancho.pack(side="left")
-        B(b, "+", lambda: self.set_zoom(self.zoom * 1.2), 3, "tip_acercar").pack(side="left", padx=2)
+        g = grupo()
+        B(g, "", lambda: self.set_zoom(self.zoom / 1.2), "tip_alejar", icono="menos",
+          padx=px(5)).pack(side="left")
         # Cuanto zoom hay (100% = tamano real). Antes no habia forma de saberlo.
-        self.lbl_zoom = ttk.Label(b, text="", width=5, anchor="w")
-        self.lbl_zoom.pack(side="left", padx=(2, 0))
+        self.lbl_zoom = tk.Label(g, text="", width=5, bg=estilo.BARRA, fg=estilo.TINTA,
+                                 font=("Segoe UI", 9))
+        self.lbl_zoom.pack(side="left")
         Globito(self.lbl_zoom, "tip_zoom")
-        # Ocultar marcas: con lo demas de "ver", arriba (antes era un ojito en
-        # la barra de abajo, donde ningun programa lo pone). El texto dice lo
-        # que hace el boton; apretado queda hundido y de color, y pasa a decir
-        # "Mostrar marcas" (ver _pintar_ojo). Ancho fijo: no mueve la barra.
-        ancho_ojo = max(len(t("ojo_ocultar")), len(t("ojo_mostrar"))) + 2
-        self.btn_ojo = B(b, t("ojo_ocultar"), self.toggle_ver_marcas, ancho_ojo, "tip_ojo")
-        self.btn_ojo.pack(side="left", padx=(6, 0))
+        B(g, "", lambda: self.set_zoom(self.zoom * 1.2), "tip_acercar", icono="mas",
+          padx=px(5)).pack(side="left")
+        self.btn_pagina = B(g, t("v_pagina"), self.zoom_pagina, "tip_pagina")
+        self.btn_pagina.pack(side="left", padx=(px(2), 1))
+        self.btn_ancho = B(g, t("v_ancho"), self.zoom_ancho, "tip_ancho")
+        self.btn_ancho.pack(side="left")
 
-        ttk.Separator(b, orient="vertical").pack(side="left", fill="y", padx=8)
-        B(b, "<", lambda: self.ir_pagina(self.pno - 1), 3, "tip_anterior").pack(side="left")
+        g = grupo()
+        B(g, "", lambda: self.ir_pagina(self.pno - 1), "tip_anterior", icono="anterior",
+          padx=px(5)).pack(side="left")
         # El numero de pagina se puede escribir: en un documento de 40 paginas,
         # llegar a la 27 a flechazos es una perdida de tiempo.
-        self.entrada_pag = tk.Entry(b, width=4, justify="center", relief="flat",
-                                    bg=FONDO_BARRA)
-        self.entrada_pag.pack(side="left")
+        self.entrada_pag = tk.Entry(g, width=4, justify="center", relief="flat",
+                                    font=("Segoe UI", 9), bg=estilo.PASO, highlightthickness=1,
+                                    highlightbackground=estilo.PASO, highlightcolor=estilo.AZUL)
+        self.entrada_pag.pack(side="left", ipady=px(2))
         self.entrada_pag.bind("<Return>", self._saltar_a_pagina)
         self.entrada_pag.bind("<FocusOut>", lambda e: self._actualizar_numero())
         Globito(self.entrada_pag, "tip_num_pagina")
-        self.lbl_total = ttk.Label(b, text="", width=6, anchor="w")
-        self.lbl_total.pack(side="left")
-        B(b, ">", lambda: self.ir_pagina(self.pno + 1), 3, "tip_siguiente").pack(side="left")
+        self.lbl_total = tk.Label(g, text="", bg=estilo.BARRA, fg=estilo.TINTA,
+                                  font=("Segoe UI", 9))
+        self.lbl_total.pack(side="left", padx=px(4))
+        B(g, "", lambda: self.ir_pagina(self.pno + 1), "tip_siguiente", icono="siguiente",
+          padx=px(5)).pack(side="left")
+        B(g, t("v_buscar"), self.abrir_busqueda, "tip_buscar", icono="buscar").pack(
+            side="left", padx=(px(4), 0))
 
-        ttk.Separator(b, orient="vertical").pack(side="left", fill="y", padx=8)
-        B(b, t("v_buscar"), self.abrir_busqueda, 8, "tip_buscar").pack(side="left")
+        g = grupo()
+        self.btn_lista = B(g, t("v_lista"), self.toggle_lista, "tip_lista", icono="lista")
+        self.btn_lista.pack(side="left", padx=(0, px(2)))
+        # Ocultar marcas: con lo demas de "ver", arriba (antes era un ojito en
+        # la barra de abajo, donde ningun programa lo pone). El texto dice lo
+        # que hace el boton; apretado queda de color, y pasa a decir "Mostrar
+        # marcas" (ver _pintar_ojo).
+        self.btn_ojo = B(g, t("ojo_ocultar"), self.toggle_ver_marcas, "tip_ojo", icono="ojo")
+        self.btn_ojo.pack(side="left")
 
+        self._reparto = None
+        b.bind("<Configure>", self._acomodar_barra)
         self._pintar_botones()
+        self._acomodar_barra()
+
+    def _acomodar_barra(self, _e=None):
+        """Reparte los grupos en los renglones que hagan falta (decision 10)."""
+        total = max(self.barra.winfo_width(), self.app.winfo_width(), 400) - 2 * px(10)
+        libre = total - self._derecha.winfo_reqwidth() - px(8)
+        reparto, fila = [], 0
+        for g in self._grupos:
+            ancho = g.winfo_reqwidth() if g.winfo_reqwidth() > 1 else sum(
+                w.winfo_reqwidth() for w in g.winfo_children())
+            if ancho > libre and fila < len(self._filas) - 1 and reparto:
+                fila, libre = fila + 1, total
+            reparto.append(fila)
+            libre -= ancho
+        if reparto == self._reparto:
+            return
+        self._reparto = reparto
+        for k, f in enumerate(self._filas):
+            f.pack_forget()
+            if k <= fila:
+                f.pack(fill="x", padx=px(10),
+                       pady=(px(6) if k == 0 else 0, px(6) if k == fila else px(3)))
+        self._derecha.pack_forget()
+        self._derecha.pack(in_=self._filas[0], side="right")
+        for n, (g, k) in enumerate(zip(self._grupos, reparto)):
+            # Al principio de un renglon la rayita no separa nada.
+            g.separador.config(bg=estilo.BORDE if n and reparto[n - 1] == k else estilo.BARRA)
+            g.pack_forget()
+            g.pack(in_=self._filas[k], side="left", fill="y")
 
     # ---------------------------------------------------------------- buscar --
 
@@ -789,7 +882,7 @@ class Visor(ttk.Frame):
         """Barra de buscar (Ctrl+F). Se arma escondida y aparece debajo de la
         barra de herramientas. Lo encontrado queda elegido como texto del
         documento, asi se lo puede comentar o dibujar encima de una."""
-        f = ttk.Frame(self, padding=(8, 0, 8, 6))
+        f = ttk.Frame(self, padding=(px(12), px(6)))
         ttk.Label(f, text=t("buscar_etiqueta")).pack(side="left")
         self.entrada_buscar = ttk.Entry(f, width=36)
         self.entrada_buscar.pack(side="left", padx=6)
@@ -797,11 +890,14 @@ class Visor(ttk.Frame):
         self.entrada_buscar.bind("<Shift-Return>", lambda e: (self.buscar(-1), "break")[1])
         self.entrada_buscar.bind("<Escape>", lambda e: (self.cerrar_busqueda(), "break")[1])
         B = self._boton
-        B(f, "\u25B2", lambda: self.buscar(-1), 3, "tip_buscar_anterior").pack(side="left")
-        B(f, "\u25BC", lambda: self.buscar(1), 3, "tip_buscar_siguiente").pack(side="left", padx=(2, 0))
-        self.lbl_buscar = ttk.Label(f, text="", foreground="#555")
-        self.lbl_buscar.pack(side="left", padx=10)
-        B(f, "\u2715", self.cerrar_busqueda, 3, "tip_buscar_cerrar").pack(side="right")
+        B(f, "", lambda: self.buscar(-1), "tip_buscar_anterior", icono="anterior",
+          padx=px(5)).pack(side="left")
+        B(f, "", lambda: self.buscar(1), "tip_buscar_siguiente", icono="siguiente",
+          padx=px(5)).pack(side="left", padx=(2, 0))
+        self.lbl_buscar = ttk.Label(f, text="", foreground=estilo.GRIS)
+        self.lbl_buscar.pack(side="left", padx=px(10))
+        B(f, "", self.cerrar_busqueda, "tip_buscar_cerrar", icono="cerrar",
+          padx=px(5)).pack(side="right")
         self.barra_busqueda = f
 
     def abrir_busqueda(self):
@@ -818,43 +914,210 @@ class Visor(ttk.Frame):
 
     def cerrar_busqueda(self):
         self.barra_busqueda.pack_forget()
+        if self._busqueda["faltan"]:        # no seguir leyendo hojas que ya nadie espera
+            self._busqueda.update(q=None, faltan=[], esperando=0)
         self.canvas.focus_set()
 
     def buscar(self, direccion=1):
-        """Va a la siguiente (o anterior) aparicion del texto buscado."""
+        """Va a la siguiente (o anterior) aparicion del texto buscado.
+
+        Anda igual en hojas escaneadas: esas se leen de a una, sin congelar la
+        ventana, y los resultados se van sumando (ver _leer_escaneo).
+        """
+        b = self._busqueda
         q = self.entrada_buscar.get().strip() if self.barra_busqueda.winfo_manager() \
-            else (self._busqueda["q"] or "")
+            else b["ultimo"]
         if not q:
             self.abrir_busqueda()
             return
-        b = self._busqueda
         if q != b["q"]:
-            aciertos = []
+            aciertos, faltan = [], []
             for pno in range(self.doc.page_count):
-                for r in self.doc[pno].search_for(q):
-                    aciertos.append((pno, pymupdf.Rect(r)))
-            b.update(q=q, aciertos=aciertos, i=-1)
+                if ocr.pendiente(self.doc[pno]):
+                    faltan.append(pno)
+                else:
+                    aciertos += self._aciertos_en(pno, q)
+            # Primero las hojas que siguen a la que se esta mirando.
+            faltan.sort(key=lambda p: (p < self.pno, p))
+            b.update(q=q, ultimo=q, aciertos=aciertos, faltan=faltan, esperando=0)
             # Arranca desde la pagina que se esta mirando, no desde la primera.
-            if aciertos and direccion > 0:
-                desde = [k for k, (p, _r) in enumerate(aciertos) if p >= self.pno]
-                b["i"] = (desde[0] if desde else 0) - 1
-        aciertos = b["aciertos"]
-        if not aciertos:
-            self.lbl_buscar.config(text=t("buscar_sin_resultados"))
+            antes = sum(1 for a in aciertos if a[0] < self.pno)
+            hasta = sum(1 for a in aciertos if a[0] <= self.pno)
+            b["i"] = antes - 1 if direccion > 0 else hasta
+            if faltan:
+                self.after(30, self._leer_escaneo, q)
+        if b["aciertos"]:
+            self._ir_a_acierto(direccion)
+        else:
+            b["esperando"] = direccion if b["faltan"] else 0
+            self._rotular_busqueda()
+
+    def _aciertos_en(self, pno, q):
+        return [(pno, par) for par in ocr.buscar(ocr.palabras(self.doc[pno]), q)]
+
+    def _leer_escaneo(self, q):
+        """Lee UNA hoja escaneada de las que faltan y programa la siguiente."""
+        b = self._busqueda
+        if not self.winfo_exists() or self.doc is None or b["q"] != q or not b["faltan"]:
             return
-        b["i"] = (b["i"] + direccion) % len(aciertos)
-        pno, r = aciertos[b["i"]]
+        pno = b["faltan"].pop(0)
+        nuevos = self._aciertos_en(pno, q)
+        if nuevos:
+            lugar = sum(1 for a in b["aciertos"] if a[0] < pno)
+            b["aciertos"][lugar:lugar] = nuevos
+            if b["i"] >= lugar:
+                b["i"] += len(nuevos)       # se sigue parado en el mismo resultado
+        if b["esperando"] and b["aciertos"]:
+            b["i"] = -1 if b["esperando"] > 0 else 0
+            direccion, b["esperando"] = b["esperando"], 0
+            self._ir_a_acierto(direccion)
+        else:
+            self._rotular_busqueda()
+        if b["faltan"]:
+            self.after(30, self._leer_escaneo, q)
+
+    def _rotular_busqueda(self):
+        b = self._busqueda
+        texto = ""
+        if b["aciertos"] and b["i"] >= 0:
+            texto = t("buscar_n_de_m") % (b["i"] + 1, len(b["aciertos"]))
+        elif not b["faltan"]:
+            texto = t("buscar_sin_resultados")
+        if b["faltan"]:
+            texto = (texto + "   " + t("buscar_leyendo") % len(b["faltan"])).strip()
+        self.lbl_buscar.config(text=texto)
+
+    def _ir_a_acierto(self, direccion):
+        b = self._busqueda
+        b["i"] = (b["i"] + direccion) % len(b["aciertos"])
+        pno, (desde, hasta) = b["aciertos"][b["i"]]
         if pno != self.pno:
             self.ir_pagina(pno)
+        elegidas = ocr.palabras(self._pagina())[desde:hasta + 1]
         self.seleccion = []
-        self.palabras_sel = [r]
-        self._texto_sel = self._pagina().get_textbox(r).strip() or q
+        self.palabras_sel = [pymupdf.Rect(w[:4]) for w in elegidas]
+        self._texto_sel = " ".join(w[4] for w in elegidas)
         # Que lo encontrado quede a un tercio de la altura de la ventana.
         _ancho, alto = self._region
-        y = r.y0 * self.zoom + self.oy - self.canvas.winfo_height() / 3.0
+        y = self.palabras_sel[0].y0 * self.zoom + self.oy - self.canvas.winfo_height() / 3.0
         self.render(max(0.0, y) / alto if alto else 0.0)
         self._refrescar_panel()
-        self.lbl_buscar.config(text=t("buscar_n_de_m") % (b["i"] + 1, len(aciertos)))
+        self._rotular_busqueda()
+
+    # ------------------------------------------------------------ mis marcas --
+
+    def _armar_lista(self, padre):
+        """Panel "Mis marcas": todo lo marcado en el documento, hoja por hoja.
+        Un clic lleva a esa marca y la deja elegida. Sirve para repasar antes de
+        mandar. Va superpuesto, igual que el panel de la derecha."""
+        p = tk.Frame(padre, bg="white", highlightthickness=1,
+                     highlightbackground=estilo.BORDE,
+                     highlightcolor=estilo.BORDE)
+        p.pack_propagate(False)
+        cab = tk.Frame(p, bg="white")
+        cab.pack(fill="x", padx=(px(12), px(4)), pady=(px(8), px(4)))
+        self.lbl_lista = tk.Label(cab, text="", bg="white", fg=estilo.TINTA, anchor="w",
+                                  font=("Segoe UI", 11, "bold"))
+        self.lbl_lista.pack(side="left", fill="x", expand=True)
+        self._boton(cab, "", self.toggle_lista, "tip_lista_cerrar", icono="cerrar",
+                    padx=px(5)).pack(side="right")
+        self.lbl_lista_vacia = tk.Label(p, text=t("lista_vacia"), bg="white", fg=estilo.GRIS,
+                                        font=("Segoe UI", 9), justify="left", anchor="w",
+                                        wraplength=px(ANCHO_PANEL - 28))
+        cuerpo = tk.Frame(p, bg="white")
+        cuerpo.pack(side="bottom", fill="both", expand=True)
+        sb = ttk.Scrollbar(cuerpo, orient="vertical")
+        self.arbol = ttk.Treeview(cuerpo, show="tree", selectmode="browse", takefocus=0,
+                                  yscrollcommand=sb.set)
+        self.arbol.column("#0", width=px(ANCHO_PANEL - 24))
+        sb.config(command=self.arbol.yview)
+        sb.pack(side="right", fill="y")
+        self.arbol.pack(side="left", fill="both", expand=True)
+        self.arbol.bind("<ButtonRelease-1>", self._clic_lista)
+        return p
+
+    def toggle_lista(self):
+        self._mostrar_lista(not self.ver_lista)
+
+    def _mostrar_lista(self, visible):
+        self.ver_lista = visible
+        self.btn_lista.marcar(visible)
+        if visible:
+            self._refrescar_lista()
+            self.lista.place(x=0, y=0, relheight=1.0, width=px(ANCHO_PANEL))
+            self.lista.lift()
+        else:
+            self.lista.place_forget()
+
+    def _refrescar_lista(self):
+        if not self.ver_lista:
+            return
+        letra = tkfont.Font(self, font=("Segoe UI", 10))
+        tope = px(ANCHO_PANEL - 85)
+
+        def corto(texto):
+            texto = " ".join(texto.split())[:90]
+            if letra.measure(texto) <= tope:
+                return texto
+            while texto and letra.measure(texto + "…") > tope:
+                texto = texto[:-1]
+            return texto.rstrip() + "…"
+
+        arriba = self.arbol.yview()[0]
+        self.arbol.delete(*self.arbol.get_children())
+        self.lbl_lista.config(text=t("lista_titulo") % self.cuenta_marcas())
+        for pno in sorted(self.marcas):
+            lista = self.marcas[pno]
+            if not lista:
+                continue
+            hoja = self.arbol.insert("", "end", iid="p%d" % pno, open=True,
+                                     text=t("lista_hoja") % (pno + 1))
+            # De arriba hacia abajo, como se leen.
+            for i in sorted(range(len(lista)), key=lambda k: (round(self._bbox(lista[k]).y0 / 10),
+                                                              self._bbox(lista[k]).x0)):
+                mk = lista[i]
+                if mk["tipo"] == "texto":
+                    icono, texto = "texto", mk["texto"]
+                elif mk["tipo"] == "resaltado":
+                    icono, texto = "resaltar", mk.get("cita") or t("pnl_resaltado")
+                else:
+                    icono, texto = "dibujar", t("pnl_dibujo_mano")
+                    if (mk.get("ancla") or {}).get("cita"):
+                        texto += ": " + mk["ancla"]["cita"]
+                tinta = estilo.GRIS if mk["tipo"] == "resaltado" else a_hex(mk["color"])
+                self.arbol.insert(hoja, "end", iid="m%d-%d" % (pno, i),
+                                  image=estilo.imagen(self, icono, tinta, 15),
+                                  text=" " + corto(texto))
+        if self.cuenta_marcas():
+            self.lbl_lista_vacia.pack_forget()
+        else:
+            self.lbl_lista_vacia.pack(fill="x", padx=px(12))
+        self.arbol.yview_moveto(arriba)
+
+    def _clic_lista(self, e):
+        iid = self.arbol.identify_row(e.y)
+        self.canvas.focus_set()     # las flechas son del documento, no de la lista
+        if iid.startswith("m"):
+            pno, i = (int(n) for n in iid[1:].split("-"))
+            self.ir_a_marca(pno, i)
+        elif iid:
+            self.ir_pagina(int(iid[1:]))
+
+    def ir_a_marca(self, pno, i):
+        """Muestra una marca y la deja elegida, a un tercio de la ventana."""
+        self._cerrar_editor(confirmar=True)
+        if self.modo != "seleccionar":
+            self.set_modo("seleccionar")
+        if not self.ver_marcas:
+            self.toggle_ver_marcas()
+        self.ir_pagina(pno)
+        lista = self.marcas.get(pno, [])
+        if not 0 <= i < len(lista):
+            return
+        self.palabras_sel, self._texto_sel, self.seleccion = [], "", [i]
+        y = self._bbox(lista[i]).y0 * self.zoom + self.oy - self.canvas.winfo_height() / 3.0
+        self.render(max(0.0, y) / max(1, self._region[1]))
+        self._refrescar_panel()
 
     # ------------------------------------------------- panel de propiedades --
 
@@ -865,70 +1128,69 @@ class Visor(ttk.Frame):
         al lado de cada boton: una vez que sabes lo que hace el boton, esos
         carteles son ruido.
         """
-        p = tk.Frame(padre, bg="#F4F6F8", width=ANCHO_PANEL, bd=0,
-                     highlightthickness=1, highlightbackground="#CDD3DA")
+        p = tk.Frame(padre, bg=estilo.FONDO, bd=0,
+                     highlightthickness=1, highlightbackground=estilo.BORDE,
+                     highlightcolor=estilo.BORDE)
         p.pack_propagate(False)
 
-        self.pnl_titulo = tk.Label(p, text="", bg="#F4F6F8", fg="#1F2328",
+        self.pnl_titulo = tk.Label(p, text="", bg=estilo.FONDO, fg="#1F2328",
                                    font=("Segoe UI", 11, "bold"), anchor="w")
         self.pnl_titulo.pack(fill="x", padx=12, pady=(12, 2))
-        self.pnl_datos = tk.Label(p, text="", bg="#F4F6F8", fg="#5B6472", anchor="w",
-                                  justify="left", wraplength=230, font=("Segoe UI", 8))
+        self.pnl_datos = tk.Label(p, text="", bg=estilo.FONDO, fg="#5B6472", anchor="w",
+                                  justify="left", wraplength=px(230), font=("Segoe UI", 8))
         # El subtexto (pagina, caracteres, cita) no se muestra: era ruido.
 
         # --- con texto del documento elegido -----------------------------------
-        self.pnl_texto_pdf = tk.Frame(p, bg="#F4F6F8")
-        tk.Button(self.pnl_texto_pdf, text=t("pnl_comentar"),
-                  font=("Segoe UI", 9, "bold"),
-                  command=self.comentar_seleccion).pack(fill="x", pady=(0, 3))
-        tk.Button(self.pnl_texto_pdf, text=t("pnl_dibujar_sobre"),
-                  command=self.dibujar_sobre_seleccion).pack(fill="x", pady=(0, 3))
-        tk.Button(self.pnl_texto_pdf, text=t("pnl_resaltar"),
-                  command=self.resaltar_seleccion).pack(fill="x")
+        self.pnl_texto_pdf = tk.Frame(p, bg=estilo.FONDO)
+        Boton(self.pnl_texto_pdf, t("pnl_comentar"), self.comentar_seleccion, clase="suave", icono="texto").pack(fill="x", pady=(0, 3))
+        Boton(self.pnl_texto_pdf, t("pnl_dibujar_sobre"), self.dibujar_sobre_seleccion, clase="suave", icono="dibujar").pack(fill="x", pady=(0, 3))
+        Boton(self.pnl_texto_pdf, t("pnl_resaltar"), self.resaltar_seleccion, clase="suave", icono="resaltar").pack(fill="x")
 
         # --- nombre interno --------------------------------------------------
-        self.pnl_nombre_bloque = tk.Frame(p, bg="#F4F6F8")
-        tk.Label(self.pnl_nombre_bloque, text=t("pnl_nombre_interno"), bg="#F4F6F8",
+        self.pnl_nombre_bloque = tk.Frame(p, bg=estilo.FONDO)
+        tk.Label(self.pnl_nombre_bloque, text=t("pnl_nombre_interno"), bg=estilo.FONDO,
                  fg="#7A828C", anchor="w",
                  font=("Segoe UI", 7, "bold")).pack(fill="x")
-        fila_n = tk.Frame(self.pnl_nombre_bloque, bg="#F4F6F8")
+        fila_n = tk.Frame(self.pnl_nombre_bloque, bg=estilo.FONDO)
         fila_n.pack(fill="x", pady=(1, 0))
-        self.pnl_nombre = tk.Entry(fila_n, font=("Consolas", 9))
+        self.pnl_nombre = ttk.Entry(fila_n, font=("Consolas", 9))
         self.pnl_nombre.pack(side="left", fill="x", expand=True)
         self.pnl_nombre.bind("<Return>", lambda e: self._renombrar())
-        tk.Button(fila_n, text=t("pnl_ok"), width=3,
-                  command=self._renombrar).pack(side="left", padx=(4, 0))
+        Boton(fila_n, t("pnl_ok"), self._renombrar, clase="suave").pack(side="left", padx=(4, 0))
 
         # --- referencia ------------------------------------------------------
-        self.pnl_ref_bloque = tk.Frame(p, bg="#F4F6F8")
-        tk.Label(self.pnl_ref_bloque, text=t("pnl_referencia_a"), bg="#F4F6F8", fg="#7A828C",
+        self.pnl_ref_bloque = tk.Frame(p, bg=estilo.FONDO)
+        tk.Label(self.pnl_ref_bloque, text=t("pnl_referencia_a"), bg=estilo.FONDO, fg="#7A828C",
                  anchor="w", font=("Segoe UI", 7, "bold")).pack(fill="x")
         self.pnl_ref = tk.Entry(self.pnl_ref_bloque, font=("Segoe UI", 8),
-                                state="readonly", readonlybackground="#ECEDEE")
+                                state="readonly", readonlybackground="#ECEDEE",
+                                relief="flat", highlightthickness=1,
+                                highlightbackground=estilo.BORDE,
+                     highlightcolor=estilo.BORDE)
         self.pnl_ref.pack(fill="x", pady=(1, 3))
-        fila_r = tk.Frame(self.pnl_ref_bloque, bg="#F4F6F8")
+        fila_r = tk.Frame(self.pnl_ref_bloque, bg=estilo.FONDO)
         fila_r.pack(fill="x")
-        self.btn_elegir_ref = tk.Button(fila_r, text=t("pnl_elegir"),
-                                        command=self.elegir_referencia)
+        self.btn_elegir_ref = Boton(fila_r, t("pnl_elegir"), self.elegir_referencia, clase="suave")
         self.btn_elegir_ref.pack(side="left", fill="x", expand=True)
-        self.btn_quitar_ref = tk.Button(fila_r, text=t("pnl_quitar"),
-                                        command=self.soltar_ancla)
+        self.btn_quitar_ref = Boton(fila_r, t("pnl_quitar"), self.soltar_ancla, clase="suave")
         self.btn_quitar_ref.pack(side="left", fill="x", expand=True, padx=(3, 0))
 
         # --- color -----------------------------------------------------------
-        self.pnl_color_bloque = tk.Frame(p, bg="#F4F6F8")
-        tk.Label(self.pnl_color_bloque, text=t("pnl_color"), bg="#F4F6F8", fg="#7A828C",
+        self.pnl_color_bloque = tk.Frame(p, bg=estilo.FONDO)
+        tk.Label(self.pnl_color_bloque, text=t("pnl_color"), bg=estilo.FONDO, fg="#7A828C",
                  anchor="w", font=("Segoe UI", 7, "bold")).pack(fill="x")
-        fila_c = tk.Frame(self.pnl_color_bloque, bg="#F4F6F8")
+        fila_c = tk.Frame(self.pnl_color_bloque, bg=estilo.FONDO)
         fila_c.pack(fill="x", pady=(2, 0))
+        self.pnl_colores = []
         for _n, col in COLORES:
-            tk.Button(fila_c, width=3, bg=a_hex(col), activebackground=a_hex(col),
-                      relief="raised", bd=2,
-                      command=lambda c=col: self._cambiar_color(c)).pack(side="left", padx=1)
+            bt = Boton(fila_c, "", lambda c=col: self._cambiar_color(c), icono="punto",
+                       tinta=a_hex(col), padx=px(5))
+            bt.pack(side="left", padx=1)
+            self.pnl_colores.append((bt, col))
 
         # --- tamano de letra (solo notas) ---------------------------------------
-        self.pnl_letra_bloque = tk.Frame(p, bg="#F4F6F8")
-        tk.Label(self.pnl_letra_bloque, text=t("pnl_letra_titulo"), bg="#F4F6F8",
+        self.pnl_letra_bloque = tk.Frame(p, bg=estilo.FONDO)
+        tk.Label(self.pnl_letra_bloque, text=t("pnl_letra_titulo"), bg=estilo.FONDO,
                  fg="#7A828C", anchor="w", font=("Segoe UI", 7, "bold")).pack(fill="x")
         self.pnl_letra = ttk.Spinbox(self.pnl_letra_bloque, from_=A.CUERPO_MIN,
                                      to=A.CUERPO_MAX, increment=1, width=6,
@@ -938,26 +1200,22 @@ class Visor(ttk.Frame):
         self.pnl_letra.bind("<FocusOut>", self._cambiar_letra)
 
         # --- grosor ----------------------------------------------------------
-        self.pnl_grosor = tk.Frame(p, bg="#F4F6F8")
-        tk.Label(self.pnl_grosor, text=t("pnl_grosor_titulo"), bg="#F4F6F8", fg="#7A828C", anchor="w",
+        self.pnl_grosor = tk.Frame(p, bg=estilo.FONDO)
+        tk.Label(self.pnl_grosor, text=t("pnl_grosor_titulo"), bg=estilo.FONDO, fg="#7A828C", anchor="w",
                  font=("Segoe UI", 7, "bold")).pack(fill="x")
-        fila_g = tk.Frame(self.pnl_grosor, bg="#F4F6F8")
+        fila_g = tk.Frame(self.pnl_grosor, bg=estilo.FONDO)
         fila_g.pack(fill="x", pady=(2, 0))
         for etiqueta, valor in ((t("grosor_fino"), GROSOR_FINO), (t("grosor_medio"), 4.0),
                                 (t("grosor_grueso"), GROSOR_GRUESO)):
-            tk.Button(fila_g, text=etiqueta, width=7,
-                      command=lambda v=valor: self._cambiar_grosor(v)).pack(side="left", padx=1)
+            Boton(fila_g, etiqueta, lambda v=valor: self._cambiar_grosor(v),
+                  clase="suave").pack(side="left", fill="x", expand=True, padx=1)
 
         # --- acciones ---------------------------------------------------------
-        self.pnl_acciones = tk.Frame(p, bg="#F4F6F8")
-        self.btn_editar_nota = tk.Button(self.pnl_acciones, text=t("pnl_editar_texto"),
-                                         command=self._editar_nota_seleccionada)
-        self.btn_unificar = tk.Button(self.pnl_acciones, text=t("pnl_unificar"),
-                                      command=self._unificar)
-        self.btn_borrar = tk.Button(self.pnl_acciones, text=t("pnl_borrar"),
-                                    command=self._borrar_seleccion)
-        self.btn_soltar = tk.Button(self.pnl_acciones, text=t("pnl_soltar"),
-                                    command=self._soltar_todo)
+        self.pnl_acciones = tk.Frame(p, bg=estilo.FONDO)
+        self.btn_editar_nota = Boton(self.pnl_acciones, t("pnl_editar_texto"), self._editar_nota_seleccionada, clase="suave")
+        self.btn_unificar = Boton(self.pnl_acciones, t("pnl_unificar"), self._unificar, clase="suave")
+        self.btn_borrar = Boton(self.pnl_acciones, t("pnl_borrar"), self._borrar_seleccion, clase="suave")
+        self.btn_soltar = Boton(self.pnl_acciones, t("pnl_soltar"), self._soltar_todo, clase="suave")
         return p
 
     def _soltar_todo(self):
@@ -972,7 +1230,7 @@ class Visor(ttk.Frame):
         elige algo, que es justo cuando uno esta mirando un punto concreto.
         """
         if visible and not self.panel.winfo_ismapped():
-            self.panel.place(relx=1.0, y=0, anchor="ne", relheight=1.0, width=ANCHO_PANEL)
+            self.panel.place(relx=1.0, y=0, anchor="ne", relheight=1.0, width=px(ANCHO_PANEL))
             self.panel.lift()
         elif not visible and self.panel.winfo_ismapped():
             self.panel.place_forget()
@@ -1054,6 +1312,9 @@ class Visor(ttk.Frame):
         if uno is not None and uno["tipo"] == "texto":
             self.pnl_letra.set("%g" % (uno.get("cuerpo") or A.CUERPO_NOTA))
             self.pnl_letra_bloque.pack(fill="x", padx=12, pady=(0, 10))
+        for bt, col in self.pnl_colores:
+            bt.icono("punto_activo" if all(
+                max(abs(a - b) for a, b in zip(m["color"], col)) < 0.02 for m in marcas) else "punto")
         if any(m["tipo"] == "lapiz" for m in marcas):
             self.pnl_grosor.pack(fill="x", padx=12, pady=(0, 10))
 
@@ -1067,33 +1328,22 @@ class Visor(ttk.Frame):
 
     def _pintar_botones(self):
         for clave, bt in self.btn_modo.items():
-            activo = (clave == self.modo)
-            bt.config(relief="sunken" if activo else "raised",
-                      bg="#C9D9EC" if activo else "SystemButtonFace")
+            bt.marcar(clave == self.modo)
         for bt, col in self.btn_color:
-            bt.config(bd=4 if col == self.color else 2,
-                      relief="sunken" if col == self.color else "raised")
-        self.btn_grosor.config(relief="sunken" if self.grosor == GROSOR_GRUESO else "raised",
-                               bg="#C9D9EC" if self.grosor == GROSOR_GRUESO else "SystemButtonFace")
-        for bt, modo in ((getattr(self, "btn_pagina", None), "pagina"),
-                         (getattr(self, "btn_ancho", None), "ancho")):
-            if bt is not None:
-                activo = (self.modo_zoom == modo)
-                bt.config(relief="sunken" if activo else "raised",
-                          bg="#C9D9EC" if activo else "SystemButtonFace")
+            bt.icono("punto_activo" if col == self.color else "punto")
+        self.btn_grosor.marcar(self.grosor == GROSOR_GRUESO)
+        self.btn_pagina.marcar(self.modo_zoom == "pagina")
+        self.btn_ancho.marcar(self.modo_zoom == "ancho")
         self._pintar_ojo()
 
     def _pintar_ojo(self):
         """El boton de ocultar marcas refleja el estado: suelto dice "Ocultar
-        marcas"; apretado (marcas ocultas) queda hundido, de color, y dice
+        marcas"; apretado (marcas ocultas) queda de color, con el ojo tachado, y dice
         "Mostrar marcas". Estado y accion se leen sin depender solo del color."""
-        bt = getattr(self, "btn_ojo", None)
-        if bt is None:
-            return
         ocultas = not self.ver_marcas
-        bt.config(text=t("ojo_mostrar") if ocultas else t("ojo_ocultar"),
-                  relief="sunken" if ocultas else "raised",
-                  bg="#C9D9EC" if ocultas else "SystemButtonFace")
+        self.btn_ojo.config(text=t("ojo_mostrar") if ocultas else t("ojo_ocultar"))
+        self.btn_ojo.marcar(ocultas)
+        self.btn_ojo.icono("ojo_no" if ocultas else "ojo")
 
     # ------------------------------------------------------ herramientas ----
 
@@ -1170,7 +1420,7 @@ class Visor(ttk.Frame):
         if self.modo_zoom == "ancho":
             z = ancho / rect.width
         elif self.modo_zoom == "pagina":
-            alto = max(200, self.canvas.winfo_height() - 12 - 2 * CUSHION_HOJA)
+            alto = max(200, self.canvas.winfo_height() - 12 - 2 * px(CUSHION_HOJA))
             z = min(ancho / rect.width, alto / rect.height)
         else:
             return
@@ -1238,17 +1488,21 @@ class Visor(ttk.Frame):
                         trozo = img.crop(caja)
                         img.paste(ImageChops.multiply(
                             trozo, Image.new("RGB", trozo.size, tinta)), caja)
+            self._img_actual = img
             self.tkimg = ImageTk.PhotoImage(img)
             self._clave_imagen = (clave, resaltados)
         ancho_img, alto_img = self._tam_imagen
 
         ancho_vista = max(1, self.canvas.winfo_width())
         self.ox = max(0, (ancho_vista - ancho_img) // 2)
-        self.oy = CUSHION_HOJA
+        self.oy = px(CUSHION_HOJA)
 
         self.canvas.delete("all")
+        # Una sombra corta: la hoja se despega del fondo.
+        self.canvas.create_rectangle(self.ox + 2, self.oy + 3, self.ox + ancho_img + 3,
+                                     self.oy + alto_img + 4, fill=estilo.SOMBRA, outline="")
         self.canvas.create_image(self.ox, self.oy, anchor="nw", image=self.tkimg)
-        self._region = (max(ancho_vista, ancho_img + self.ox), alto_img + 2 * CUSHION_HOJA)
+        self._region = (max(ancho_vista, ancho_img + self.ox), alto_img + 2 * px(CUSHION_HOJA))
         self.canvas.config(scrollregion=(0, 0) + self._region)
         self._dibujar_marcas()
         self.canvas.yview_moveto(y_fraccion)
@@ -1284,11 +1538,21 @@ class Visor(ttk.Frame):
     def _dibujar_marcas(self):
         # Primero el texto del documento resaltado, para que quede DEBAJO de las
         # marcas y no las tape.
-        for r in self.palabras_sel:
-            x0, y0 = self._a_canvas(r.x0, r.y0)
-            x1, y1 = self._a_canvas(r.x1, r.y1)
-            self.canvas.create_rectangle(x0, y0, x1, y1, fill="#A8C7F0", outline="",
-                                         stipple="gray50", tags="seltexto")
+        # Se pinta como el resaltador, tinendo el pedacito de hoja: antes era una
+        # trama de puntos por encima y no dejaba leer lo elegido.
+        self._img_sel = []
+        for r in self._renglones_elegidos():
+            x0, y0, x1, y1 = (int(round(v * self.zoom)) for v in r)
+            x0, y0 = max(0, x0), max(0, y0)
+            x1, y1 = min(self._img_actual.width, x1), min(self._img_actual.height, y1)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            trozo = self._img_actual.crop((x0, y0, x1, y1))
+            foto = ImageTk.PhotoImage(ImageChops.multiply(
+                trozo, Image.new("RGB", trozo.size, (168, 205, 250))))
+            self._img_sel.append(foto)      # Tk no la conserva por su cuenta
+            self.canvas.create_image(self.ox + x0, self.oy + y0, anchor="nw", image=foto,
+                                     tags="seltexto")
         # El "ojito" apagado oculta las marcas propias, pero no la seleccion de
         # texto de arriba ni el recuadro de lo elegido: eso es la interaccion.
         self._cajas_notas = {}
@@ -1504,13 +1768,16 @@ class Visor(ttk.Frame):
                 cursor = "xterm"
         if cursor != self._cursor_actual:
             self._cursor_actual = cursor
-            self.canvas.config(cursor=cursor)
+            try:
+                self.canvas.config(cursor=cursor)
+            except tk.TclError:
+                self.canvas.config(cursor="sizing")     # sin las flechas de Windows
 
     def _palabra_en(self, punto):
         """True si hay una palabra del documento justo debajo del punto."""
         px, py = punto
         return any(w[0] <= px <= w[2] and w[1] <= py <= w[3]
-                   for w in self._palabras_pagina())
+                   for w in self._palabras_pagina(leer=False))
 
     def _conector(self, marca, ancla):
         """Puntos (x0, y0, x1, y1) de la linea que une una marca con su frase.
@@ -2267,12 +2534,31 @@ class Visor(ttk.Frame):
 
     # --- texto del PDF original -------------------------------------------
 
-    def _palabras_pagina(self):
-        if getattr(self, "_cache_palabras_pno", None) != self.pno:
-            # Con OCR si la hoja es un escaneo: asi tambien se puede elegir y
-            # resaltar texto en una foto (ver ocr.py).
-            self._cache_palabras = ocr.palabras(self._pagina())
+    def _palabras_pagina(self, leer=True):
+        """Las palabras de la hoja, con OCR si es un escaneo: asi tambien se
+        puede elegir y resaltar texto en una foto (ver ocr.py).
+
+        leer=False: solo si ya se saben. Lo usa el movimiento del mouse: leer una
+        foto tarda, y antes la ventana se quedaba dura apenas se pasaba el mouse
+        por una hoja escaneada (decision 11).
+        """
+        if self._cache_palabras_pno == self.pno:
+            return self._cache_palabras
+        pagina = self._pagina()
+        if self._ocr_pendiente != self.pno and ocr.pendiente(pagina):
+            self._ocr_pendiente = self.pno
+        tarda = self._ocr_pendiente == self.pno
+        if tarda and not leer:
+            return []
+        if tarda:
+            self._ocupado(True, "pie_leyendo")
+        try:
+            self._cache_palabras = ocr.palabras(pagina)
             self._cache_palabras_pno = self.pno
+        finally:
+            self._ocr_pendiente = None
+            if tarda:
+                self._ocupado(False)
         return self._cache_palabras
 
     def _seleccionar_texto(self, desde, hasta):
@@ -2322,6 +2608,17 @@ class Visor(ttk.Frame):
         self._resaltar_elegido()
         return True
 
+    def _renglones_elegidos(self):
+        """El texto elegido, con las palabras seguidas unidas en un recuadro por
+        renglon."""
+        filas = []
+        for r in sorted(self.palabras_sel, key=lambda r: (round(r.y0 / 4), r.x0)):
+            if filas and abs(filas[-1].y0 - r.y0) < 4 and r.x0 - filas[-1].x1 < 28:
+                filas[-1] |= r
+            else:
+                filas.append(pymupdf.Rect(r))
+        return filas
+
     def _resaltar_elegido(self):
         """Convierte el texto elegido en un resaltado: un recuadro por renglon
         (las palabras sueltas dejaban huecos entre una y otra)."""
@@ -2329,13 +2626,7 @@ class Visor(ttk.Frame):
             self._limpiar_seleccion()
             self.render(self.canvas.yview()[0])
             return
-        filas = []
-        for r in sorted(self.palabras_sel, key=lambda r: (round(r.y0 / 4), r.x0)):
-            if filas and abs(filas[-1].y0 - r.y0) < 4 and r.x0 - filas[-1].x1 < 28:
-                filas[-1] |= r
-            else:
-                filas.append(pymupdf.Rect(r))
-        marca = {"tipo": "resaltado", "rects": [tuple(r) for r in filas],
+        marca = {"tipo": "resaltado", "rects": [tuple(r) for r in self._renglones_elegidos()],
                  "cita": self._texto_sel, "color": A.COLOR_RESALTADOR}
         self._limpiar_seleccion()
         self._agregar(marca)
@@ -2911,6 +3202,30 @@ class Visor(ttk.Frame):
     def _marcar_sucio(self):
         self.app.actualizar_titulo()
         self._actualizar_pie()
+        self._refrescar_lista()
+        # El borrador se escribe un ratito despues del ultimo cambio, no en cada
+        # letra ni en cada trazo.
+        if self._borrador is not None:
+            self.after_cancel(self._borrador)
+        self._borrador = self.after(1500, self._escribir_borrador)
+
+    def _escribir_borrador(self):
+        """Copia de las marcas sin guardar, por si se corta la luz (memoria.py)."""
+        self._borrador = None
+        if self.sucio:
+            memoria.guardar_borrador(self.ruta, self.marcas)
+        else:
+            memoria.borrar_borrador(self.ruta)
+
+    def soltar(self):
+        """Antes de cerrar el visor: recuerda la pagina y olvida el borrador (si
+        se llego hasta aca, los cambios ya se guardaron o se descartaron)."""
+        if self._borrador is not None:
+            self.after_cancel(self._borrador)
+            self._borrador = None
+        memoria.recordar_posicion(self.ruta, self.pno)
+        memoria.borrar_borrador(self.ruta)
+        self._busqueda.update(q=None, faltan=[])
 
     def cuenta_marcas(self):
         return sum(len(v) for v in self.marcas.values())
@@ -2979,7 +3294,7 @@ class Visor(ttk.Frame):
             self.doc = None
         self._ocupado(True)
         try:
-            A.guardar(self.ruta, destino, self.marcas)
+            A.guardar(self.ruta, destino, self.marcas, self.clave)
         except A.MarcasNoGuardadas as err:
             errores.anotar("Guardado incompleto en %s" % os.path.basename(destino), err)
             messagebox.showwarning(
@@ -2999,7 +3314,7 @@ class Visor(ttk.Frame):
                 # Volver a tomar el archivo, se haya guardado bien o mal, para
                 # que el programa nunca quede sin documento en pantalla.
                 try:
-                    self.doc, _ = A.abrir_para_editar(self.ruta)
+                    self.doc, _ = A.abrir_para_editar(self.ruta, self.clave)
                     self.pno = min(self.pno, self.doc.page_count - 1)
                     self.render(y_actual)
                 except Exception:
@@ -3007,6 +3322,7 @@ class Visor(ttk.Frame):
 
         self.firma_guardada = self._firma()
         self.ruta_guardado = destino
+        memoria.borrar_borrador(self.ruta)
         self.app.actualizar_titulo()
         # Nada se copia solo al portapapeles (decision del Disenador). El cartel
         # sale cuando se elige un nombre (la primera vez o "Guardar como...").
@@ -3020,14 +3336,14 @@ class Visor(ttk.Frame):
         if self.ruta_guardado and copiar_archivo(self.ruta_guardado):
             self.pie.config(text=t("pie_archivo_copiado"))
 
-    def _ocupado(self, si):
+    def _ocupado(self, si, aviso="pie_guardando"):
         """Cursor de espera mientras se guarda: un PDF grande tarda unos
         segundos y, sin aviso, la ventana parecia colgada."""
         try:
             self.app.config(cursor="watch" if si else "")
             if si:
                 self.canvas.config(cursor="watch")
-                self.pie.config(text=t("pie_guardando"))
+                self.pie.config(text=t(aviso))
                 self.app.update_idletasks()
             else:
                 self._aplicar_cursor()
@@ -3104,6 +3420,7 @@ class DialogoGuardado(tk.Toplevel):
         self.title(t("dlg_guardado_titulo"))
         self.resizable(False, False)
         self.transient(app)
+        self.configure(bg=estilo.FONDO)
         self.destino = destino
         marco = ttk.Frame(self, padding=(20, 16, 20, 16))
         marco.pack(fill="both", expand=True)
@@ -3122,19 +3439,18 @@ class DialogoGuardado(tk.Toplevel):
         tk.Label(textos, text=os.path.dirname(destino), bg="#F4F6F8", fg="#5B6472",
                  font=("Segoe UI", 8), anchor="w").pack(fill="x")
         ttk.Label(marco, text=t("dlg_guardado_info"), foreground="#333", justify="left",
-                  wraplength=460).pack(anchor="w")
+                  wraplength=px(460)).pack(anchor="w")
         self.lbl_estado = ttk.Label(marco, text="", foreground="#2F7D32")
         self.lbl_estado.pack(anchor="w", pady=(6, 0))
         fila = ttk.Frame(marco)
         fila.pack(fill="x", pady=(12, 0))
-        self.btn_copiar = tk.Button(fila, text=t("dlg_copiar_archivo"),
-                                    font=("Segoe UI", 9, "bold"), padx=10,
-                                    command=self.copiar)
+        self.btn_copiar = Boton(fila, t("dlg_copiar_archivo"), self.copiar, clase="primario",
+                                font=("Segoe UI", 9, "bold"), padx=px(14))
         self.btn_copiar.pack(side="left")
         Globito(self.btn_copiar, "tip_copiar_archivo")
-        ttk.Button(fila, text=t("dlg_abrir_carpeta"),
-                   command=lambda: abrir_en_explorador(destino)).pack(side="left", padx=6)
-        ttk.Button(fila, text=t("dlg_listo"), command=self.destroy).pack(side="right")
+        Boton(fila, t("dlg_abrir_carpeta"), lambda: abrir_en_explorador(destino),
+              clase="suave").pack(side="left", padx=px(6))
+        Boton(fila, t("dlg_listo"), self.destroy, clase="suave", padx=px(16)).pack(side="right")
         self.bind("<Return>", lambda e: self.destroy())
         self.bind("<Escape>", lambda e: self.destroy())
         self.update_idletasks()
@@ -3176,10 +3492,8 @@ class App(tk.Tk):
                 self.iconbitmap(icono)
             except Exception:
                 pass
-        try:
-            ttk.Style().theme_use("vista")
-        except Exception:
-            pass
+        estilo.preparar(self)
+        self.minsize(px(760), px(480))
 
         # Sesion nueva: el registro arranca vacio y va acumulando TODO lo que
         # falle, no solo lo ultimo. Cuando algo se rompe de verdad suelen fallar
@@ -3243,6 +3557,8 @@ class App(tk.Tk):
             "<Control-Home>": lambda v: v.ir_pagina(0),
             "<Control-End>": lambda v: v.ir_pagina(v.doc.page_count - 1),
             "<Control-f>": lambda v: v.abrir_busqueda(),
+            "<Control-l>": lambda v: v.toggle_lista(),
+            "<Control-L>": lambda v: v.toggle_lista(),
             # Con Bloq Mayus activado Tk ve la letra en mayuscula: sin estas,
             # Ctrl+Z, Ctrl+C, etc. no hacian nada. (Ctrl+Shift+Z sigue siendo
             # rehacer: es una combinacion mas especifica y gana.)
@@ -3300,7 +3616,7 @@ class App(tk.Tk):
         if self.visor is not None and not self._confirmar_descartar():
             return
         # La carpeta de ese PDF pasa a ser la de la lista, y queda recordada:
-        # "< Carpeta" vuelve ahi, y la proxima vez el programa abre ahi.
+        # "Carpeta" vuelve ahi, y la proxima vez el programa abre ahi.
         if self.biblioteca is not None:
             self.biblioteca.cambiar_carpeta(os.path.dirname(ruta), seleccionar=ruta)
         self.abrir_pdf(ruta)
@@ -3370,6 +3686,7 @@ class App(tk.Tk):
                 self.visor.doc.close()
         except Exception:
             pass
+        self.visor.soltar()
         self.visor.pack_forget()
         self.visor.destroy()
         self.visor = None
@@ -3383,8 +3700,21 @@ class App(tk.Tk):
         self.actualizar_titulo()
 
     def abrir_pdf(self, ruta):
+        clave = None
         try:
-            visor = Visor(self, ruta)
+            while True:
+                try:
+                    visor = Visor(self, ruta, clave)
+                    break
+                except A.PideClave:
+                    # Un resumen del banco, una factura: se pide la contrasena en
+                    # vez de rechazarlo. No se guarda en ningun lado.
+                    clave = simpledialog.askstring(
+                        t("dlg_clave_titulo"),
+                        t("dlg_clave_cuerpo" if clave is None else "dlg_clave_mal")
+                        % os.path.basename(ruta), show="\u2022", parent=self)
+                    if not clave:
+                        return
         except Exception as err:
             errores.anotar("No se pudo abrir %s" % os.path.basename(ruta), err)
             messagebox.showerror(t("app_no_abrir_titulo"),
@@ -3396,7 +3726,35 @@ class App(tk.Tk):
         self.visor = visor
         self.visor.pack(fill="both", expand=True)
         self.actualizar_titulo()
-        self.after(60, self.visor.zoom_pagina)
+        self._ofrecer_borrador(visor)
+        pno = memoria.posicion(ruta)
+        if 0 < pno < visor.doc.page_count:
+            visor.ir_pagina(pno)
+        self.after(60, self._recien_abierto, visor, visor.pno)
+
+    def _recien_abierto(self, visor, pno):
+        """Con la ventana ya acomodada: la hoja entera y, si se retomo la lectura
+        por la mitad, avisarlo (si no, parece que faltan las primeras hojas)."""
+        if visor is not self.visor or not visor.winfo_exists():
+            return          # se cerro o se abrio otro enseguida
+        if visor.modo_zoom == "pagina":
+            visor.zoom_pagina()
+        if pno and pno == visor.pno:
+            visor.pie.config(text=t("pie_retomado") % (pno + 1))
+
+    def _ofrecer_borrador(self, visor):
+        """Marcas que quedaron sin guardar por un corte: se ofrece recuperarlas."""
+        marcas = memoria.leer_borrador(visor.ruta)
+        if not marcas:
+            return
+        previas, visor.marcas = visor.marcas, marcas
+        if visor.sucio and messagebox.askyesno(
+                t("dlg_borrador_titulo"),
+                t("dlg_borrador_cuerpo") % visor.cuenta_marcas(), parent=self):
+            visor._marcar_sucio()
+            return
+        visor.marcas = previas
+        memoria.borrar_borrador(visor.ruta)
 
     def volver_biblioteca(self):
         if self.visor is not None and not self._confirmar_descartar():
@@ -3439,6 +3797,7 @@ class App(tk.Tk):
 
     def cerrar(self):
         if self._confirmar_descartar():
+            self._soltar_visor()
             self.destroy()
 
     # --------------------------------------------------------------- teclas --
@@ -3504,7 +3863,7 @@ class App(tk.Tk):
         elif k == "escape":
             # Esc cancela o suelta, como en cualquier editor; nunca cierra el
             # documento (antes, sin nada pendiente, volvia a la carpeta y uno
-            # perdia la hoja por querer deseleccionar). Salir: "< Carpeta" o Ctrl+W.
+            # perdia la hoja por querer deseleccionar). Salir: "Carpeta" o Ctrl+W.
             if not v.cancelar_pendientes() and (v.seleccion or v._texto_sel):
                 v._soltar_todo()
         elif k in ("plus", "equal", "kp_add"):
@@ -3525,6 +3884,8 @@ def main():
     global CARPETA_INICIAL, RECORDAR_CARPETA
     CARPETA_INICIAL = carpeta_recordada() or CARPETA_INICIAL
     RECORDAR_CARPETA = True
+    if _ERROR_IMPORT is None:
+        memoria.ACTIVA = True
     if _ERROR_IMPORT is not None:
         # Ojo: en esta maquina hay mas de un Python instalado y solo uno tiene
         # las librerias. Por eso el mensaje dice CUAL se esta usando: casi
@@ -3535,7 +3896,11 @@ def main():
             % (_ERROR_IMPORT, sys.executable, sys.executable))
     app = App()
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
-        app.after(100, lambda: app.abrir_pdf(sys.argv[1]))
+        # Doble clic con "Abrir con", o un PDF soltado sobre el icono: la lista
+        # pasa a la carpeta de ese PDF, igual que con "Abrir archivo...".
+        ruta = os.path.abspath(sys.argv[1])
+        app.after(100, lambda: (app.biblioteca.cambiar_carpeta(os.path.dirname(ruta), ruta),
+                                app.abrir_pdf(ruta)))
     app.mainloop()
 
 
