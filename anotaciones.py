@@ -36,6 +36,7 @@ DECISIONES DE DISENO (no cambiar sin leer esto):
    visualmente pero /Contents la conserva entera. Nunca se pierde una palabra.
 """
 
+import functools
 import os
 
 import pymupdf
@@ -99,6 +100,20 @@ OPACIDAD_ANCLA = 0.2
 SUFIJO_ANCLA = "-ancla"
 # Con esto empieza el campo /Subj cuando la marca se refiere a otra marca.
 PREFIJO_REF = "ref:"
+
+
+class PideClave(ValueError):
+    """El PDF esta protegido y hace falta la contrasena para abrirlo."""
+
+
+def _abrir(ruta, clave=None):
+    """Abre un PDF, con su contrasena si tiene. Con la clave mal (o sin ella)
+    levanta PideClave, con un mensaje que se entiende."""
+    doc = pymupdf.open(ruta)
+    if doc.needs_pass and not (clave and doc.authenticate(clave)):
+        doc.close()
+        raise PideClave(idiomas.t("pdf_con_contrasena"))
+    return doc
 
 
 class MarcasNoGuardadas(Exception):
@@ -216,6 +231,7 @@ def escala_nota(cuerpo=None):
     return max(CUERPO_MIN, min(CUERPO_MAX, cuerpo)) / CUERPO_NOTA
 
 
+@functools.lru_cache(maxsize=2048)
 def _maquetar_nota(texto, ancho=None, cuerpo=None):
     """(ancho_util, lineas): como queda partida una nota dentro de su caja.
 
@@ -230,6 +246,10 @@ def _maquetar_nota(texto, ancho=None, cuerpo=None):
 
     cuerpo: tamano de letra de la nota. Todo se calcula a la letra de entrada
     y despues se multiplica por la escala (ver escala_nota).
+
+    El resultado se recuerda (lru_cache): el visor lo pide para cada nota en
+    cada movimiento del mouse, y con 40 notas en una hoja medir todo de nuevo
+    tardaba un tercio de segundo por movimiento. Por eso devuelve una tupla.
     """
     f = escala_nota(cuerpo)
     tope_util = max(ANCHO_MIN_NOTA, (ancho / f) if ancho else ANCHO_NOTA) - 2 * PAD_NOTA
@@ -240,12 +260,12 @@ def _maquetar_nota(texto, ancho=None, cuerpo=None):
     for parrafo in (texto or "").split("\n"):
         lineas.extend(_envolver(parrafo, tope_util) if parrafo else [""])
     mas_ancha = max((_ancho_texto(l) for l in lineas), default=0.0)
-    return max(ANCHO_MIN_NOTA - 2 * PAD_NOTA, mas_ancha) * f, lineas
+    return max(ANCHO_MIN_NOTA - 2 * PAD_NOTA, mas_ancha) * f, tuple(lineas)
 
 
 def lineas_nota(texto, ancho=None, cuerpo=None):
     """Los renglones de una nota tal como entran en su caja."""
-    return _maquetar_nota(texto, ancho, cuerpo)[1]
+    return list(_maquetar_nota(texto, ancho, cuerpo)[1])
 
 
 # Alto de la letra sobre la linea base, en "em" (Helvetica/Arial). Sirve para
@@ -287,7 +307,41 @@ def _texto_pdf(cadena):
     return "".join(salida)
 
 
-def _dibujar_nota_en_pdf(doc, annot, texto, color, borde, ancho=None, cuerpo=None):
+def marco_derecho(caja, giro):
+    """Como dibujar "derecho" adentro de una caja de una hoja girada.
+
+    caja: (x0, y0, x1, y1) en el espacio del PDF, sin girar. giro: el /Rotate
+    de la hoja. Devuelve (matriz, ancho, alto): con esa matriz ("cm" del PDF)
+    se dibuja con el origen abajo a la izquierda TAL COMO SE VE la hoja, y el
+    ancho y el alto tambien son los que se ven.
+
+    Hace falta porque el lector de PDF gira la hoja entera al mostrarla: un
+    texto escrito sin compensar ese giro sale de costado o cabeza abajo. Pasaba
+    con los escaneos del celular, que casi siempre traen la hoja girada.
+    """
+    x0, y0, x1, y1 = caja
+    w, h = x1 - x0, y1 - y0
+    giro = int(giro or 0) % 360
+    if giro == 90:
+        return (0, 1, -1, 0, x1, y0), h, w
+    if giro == 180:
+        return (-1, 0, 0, -1, x1, y1), w, h
+    if giro == 270:
+        return (0, -1, 1, 0, x0, y1), h, w
+    return (1, 0, 0, 1, x0, y0), w, h
+
+
+def quads_visibles(rects, matriz):
+    """Los renglones (rects tal como se ven) como cuadrilateros del PDF.
+
+    Se transforma el cuadrilatero y no el recuadro: asi conserva cual es el
+    lado de abajo del texto. Con el recuadro solo, en una hoja girada el
+    resaltado salia como un globo y el subrayado, al costado de la frase.
+    """
+    return [pymupdf.Rect(r).quad * matriz for r in rects]
+
+
+def _dibujar_nota_en_pdf(doc, annot, texto, color, borde, ancho=None, cuerpo=None, giro=0):
     """Redibuja la nota dentro del PDF igual que en pantalla.
 
     PyMuPDF dibuja el texto de un FreeText casi pegado al borde (1,2 pt), asi que
@@ -295,10 +349,10 @@ def _dibujar_nota_en_pdf(doc, annot, texto, color, borde, ancho=None, cuerpo=Non
     dibujo por uno propio: mismo margen interno, mismo alto de renglon y mismo
     corte de lineas que el visor. El texto completo sigue en /Contents.
 
-    Solo en paginas sin rotar: en una rotada se deja el dibujo de PyMuPDF, que
-    sabe acomodar la rotacion. Tampoco si el texto trae simbolos que la letra
-    de las notas no tiene (flechas, tildes de "check", alfabetos no latinos):
-    esos saldrian como "?", y PyMuPDF si sabe buscarles otra letra.
+    En una hoja girada se dibuja compensando el giro (ver marco_derecho). No se
+    hace si el texto trae simbolos que la letra de las notas no tiene (flechas,
+    tildes de "check", alfabetos no latinos): esos saldrian como "?", y PyMuPDF
+    si sabe buscarles otra letra.
     Si algo falla, tambien queda el de PyMuPDF.
     """
     if not _entra_en_la_letra(texto):
@@ -312,23 +366,24 @@ def _dibujar_nota_en_pdf(doc, annot, texto, color, borde, ancho=None, cuerpo=Non
         bx0, by0, bx1, by1 = (float(v) for v in caja.strip("[]").split())
         # El Rect de la anotacion viene agrandado medio borde por lado.
         m = borde / 2.0
-        x0, y0, x1, y1 = bx0 + m, by0 + m, bx1 - m, by1 - m
+        matriz, w, h = marco_derecho((bx0 + m, by0 + m, bx1 - m, by1 - m), giro)
         f = escala_nota(cuerpo)
         letra = CUERPO_NOTA * f
         partes = [
             "q",
+            "%.3f %.3f %.3f %.3f %.3f %.3f cm" % matriz,
             "%.4f %.4f %.4f rg" % tuple(FONDO_NOTA),
             "%.4f %.4f %.4f RG" % tuple(color),
             "%.2f w" % borde,
-            "%.3f %.3f %.3f %.3f re B" % (x0, y0, x1 - x0, y1 - y0),
+            "0 0 %.3f %.3f re B" % (w, h),
             "BT",
             "/Helv %.2f Tf" % letra,
             "%.4f %.4f %.4f rg" % tuple(color),
         ]
         for k, linea in enumerate(lineas_nota(texto, ancho, cuerpo)):
-            base = y1 - tope_renglon(k, cuerpo) - ASCENSO * letra
+            base = h - tope_renglon(k, cuerpo) - ASCENSO * letra
             partes.append("1 0 0 1 %.3f %.3f Tm (%s) Tj"
-                          % (x0 + PAD_NOTA * f, base, _texto_pdf(linea)))
+                          % (PAD_NOTA * f, base, _texto_pdf(linea)))
         partes += ["ET", "Q"]
         doc.update_stream(xref, "\n".join(partes).encode("latin-1"))
     except Exception:
@@ -412,8 +467,7 @@ def _poner_ancla(doc, pagina, matriz, marca):
     ancla = marca.get("ancla")
     if not ancla or not ancla.get("rects"):
         return
-    quads = [(pymupdf.Rect(x0, y0, x1, y1) * matriz).normalize().quad
-             for (x0, y0, x1, y1) in ancla["rects"]]
+    quads = quads_visibles(ancla["rects"], matriz)
     # Subrayado, no resaltado: el bloque de color encima de las palabras
     # ensucia la pagina y cuesta leer lo que esta marcado. Una linea abajo
     # dice lo mismo sin taparlo.
@@ -470,7 +524,7 @@ def misma_ruta(a, b):
             == os.path.normcase(os.path.abspath(b)))
 
 
-def guardar(ruta_origen, ruta_destino, marcas):
+def guardar(ruta_origen, ruta_destino, marcas, clave=None):
     """Escribe las marcas sobre una copia limpia del PDF de origen.
 
     marcas: dict {numero_de_pagina: [marca, ...]}, donde cada marca es
@@ -481,14 +535,18 @@ def guardar(ruta_origen, ruta_destino, marcas):
 
     Siempre se parte del PDF original en disco (no de la copia en memoria del
     visor) para que guardar varias veces no acumule capas ni degrade el archivo.
+    clave: la contrasena del PDF original, si tiene. La devolucion se guarda SIN
+    contrasena: con ella, la IA que la recibe no podria abrirla.
     Devuelve la ruta escrita.
     """
-    mismo_archivo = misma_ruta(ruta_origen, ruta_destino)
-    salida = ruta_destino + ".tmp-lector" if mismo_archivo else ruta_destino
+    # Siempre a un temporal, que recien al final toma el nombre de verdad: si
+    # algo falla a mitad de camino (disco lleno, pendrive que se saca), la copia
+    # que ya estaba guardada queda como estaba.
+    salida = ruta_destino + ".tmp-lector"
     fallos = []   # marcas que no se pudieron escribir; se avisan, no se ocultan
     _nombres_unicos(marcas)
 
-    doc = pymupdf.open(ruta_origen)
+    doc = _abrir(ruta_origen, clave)
     try:
         # Una devolucion reabierta trae su hoja-guia vieja: se saca y se hace
         # de nuevo al final, asi siempre coincide con las marcas (ver guia.py).
@@ -554,13 +612,13 @@ def guardar(ruta_origen, ruta_destino, marcas):
                             text_color=tuple(marca["color"]),
                             fill_color=FONDO_NOTA,
                             border_width=BORDE_NOTA,
+                            rotate=pagina.rotation,
                         )
                         # /Contents: el texto entero, pase lo que pase con el dibujo.
                         annot.set_info(title=AUTOR, content=texto)
                         annot.update()
                     elif marca["tipo"] == "resaltado":
-                        quads = [(pymupdf.Rect(r) * m).normalize().quad
-                                 for r in marca.get("rects") or []]
+                        quads = quads_visibles(marca.get("rects") or [], m)
                         if not quads:
                             continue
                         annot = pagina.add_highlight_annot(quads)
@@ -591,9 +649,8 @@ def guardar(ruta_origen, ruta_destino, marcas):
                 if marca["tipo"] == "texto":
                     # Al final, despues de todo update(): cualquier update
                     # posterior volveria a poner el dibujo de PyMuPDF.
-                    if pagina.rotation == 0:
-                        _dibujar_nota_en_pdf(doc, annot, texto,
-                                             tuple(marca["color"]), BORDE_NOTA, ancho, cuerpo)
+                    _dibujar_nota_en_pdf(doc, annot, texto, tuple(marca["color"]),
+                                         BORDE_NOTA, ancho, cuerpo, pagina.rotation)
                     # El ancho que eligio el usuario (arrastrando el borde) va
                     # en una clave propia: los otros visores la ignoran, y al
                     # reabrir la nota se parte igual que antes.
@@ -629,29 +686,27 @@ def guardar(ruta_origen, ruta_destino, marcas):
         except Exception:
             pass
 
-        doc.save(salida, garbage=3, deflate=True)
-    finally:
+        doc.save(salida, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_NONE)
         doc.close()
-
-    if mismo_archivo:
         # Windows no deja reemplazar un archivo que otro proceso tiene abierto.
         # Pasa cuando se guarda encima del PDF que se esta mirando: quien llama
-        # tiene que cerrar su copia antes (el visor lo hace). Si igual falla, se
-        # borra el temporal: nunca dejar un .tmp-lector tirado al lado del PDF.
+        # tiene que cerrar su copia antes (el visor lo hace).
+        os.replace(salida, ruta_destino)
+    except Exception:
+        # Nunca dejar un .tmp-lector tirado al lado del PDF.
+        if not doc.is_closed:
+            doc.close()
         try:
-            os.replace(salida, ruta_destino)
+            os.remove(salida)
         except OSError:
-            try:
-                os.remove(salida)
-            except OSError:
-                pass
-            raise
+            pass
+        raise
     if fallos:
         raise MarcasNoGuardadas(fallos, ruta_destino)
     return ruta_destino
 
 
-def abrir_para_editar(ruta):
+def abrir_para_editar(ruta, clave=None):
     """Devuelve (doc, marcas) listos para el visor.
 
     El doc que se devuelve NO tiene las marcas propias: el visor las dibuja por
@@ -659,12 +714,7 @@ def abrir_para_editar(ruta):
     pagina se verian dos veces (y al borrar una, la copia de abajo quedaria).
     Las anotaciones hechas con otros programas se dejan tal cual.
     """
-    doc = pymupdf.open(ruta)
-    if doc.needs_pass:
-        # PyMuPDF diria "document closed or encrypted", que no le dice nada a
-        # nadie. Mejor nombrar el problema con palabras.
-        doc.close()
-        raise ValueError(idiomas.t("pdf_con_contrasena"))
+    doc = _abrir(ruta, clave)
     marcas = cargar(doc)
     for numero in range(doc.page_count):
         _limpiar_propias(doc[numero])

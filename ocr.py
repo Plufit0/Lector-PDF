@@ -17,18 +17,35 @@ DECISIONES DE DISENO:
    da la carpeta tessdata/ con el español y el inglés, que viaja con el
    programa (y dentro del .exe).
 
-3. Solo se lee con OCR una hoja SIN texto propio y CON imágenes. Una hoja con
-   texto real se lee como siempre: el texto original es exacto y el OCR no.
+3. Solo se lee con OCR una hoja que lo necesita (ver _necesita_ocr). Una hoja
+   con texto real se lee como siempre: el texto original es exacto y el OCR no.
+   Hay tres casos (los dos últimos, dic-2026):
+   - casi sin texto propio y con imágenes: un escaneo común;
+   - toda imagen y con pocas palabras propias: un escaneo al que la aplicación
+     del celular o la impresora le agregó un pie ("Escaneado con...", un número
+     de folio). Antes esas palabritas alcanzaban para creer que ya tenía texto;
+   - texto ilegible: hay PDF cuyas letras se ven bien pero por dentro son
+     símbolos sin sentido. Para la IA era basura; ahora se lee de la imagen.
 
-4. Lo leído se guarda en memoria por archivo y número de hoja: el visor lo pide
-   al pasar el mouse y la guía al guardar, y no se lee dos veces.
+4. Lo leído se guarda en memoria por archivo, versión del archivo y hoja: el
+   visor lo pide al elegir texto y la guía al guardar, y no se lee dos veces. La
+   versión (fecha y tamaño) importa: si se vuelve a escanear con el mismo nombre,
+   no se puede contestar con el texto viejo.
 
 5. Si algo falla (falta tessdata, imagen rara), devuelve lo que haya sin OCR:
    leer el PDF nunca se rompe por esto.
+
+6. LAS COORDENADAS SON LAS QUE SE VEN (dic-2026). PyMuPDF da las palabras en el
+   espacio de la hoja sin girar; las marcas del programa están en el espacio
+   visible. En una hoja girada (casi todo escaneo de celular) no coincidían:
+   elegir texto, resaltar y la hoja-guía apuntaban a cualquier lado. Se convierte
+   acá, una sola vez, para todos. Y el OCR se hace sobre la hoja tal como se ve.
 """
 
 import os
+import re
 import sys
+import unicodedata
 
 import pymupdf
 
@@ -37,45 +54,154 @@ _BASE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 TESSDATA = os.path.join(_BASE, "tessdata")
 IDIOMAS = "spa+eng"
 DPI = 300                # lo que recomienda Tesseract para escaneos
+MAX_PIXELES = 30e6       # una hoja enorme (un plano) se lee con menos detalle, no se cuelga
 MIN_PALABRAS = 3         # menos que esto = hoja sin texto propio (ej. un número de página)
 MIN_IMAGEN = 0.3         # las imágenes tienen que tapar al menos 30% de la hoja
+POCAS_PALABRAS = 25      # hasta acá puede ser solo el pie que agregó el escáner...
+CASI_TODA_IMAGEN = 0.7   # ...si además la hoja es prácticamente una foto
+MAX_ILEGIBLE = 0.3       # más que esto de símbolos sin sentido = texto ilegible
 
 _cache = {}
 
 
-def _es_escaneo(pagina):
-    """True si la hoja es, sobre todo, una imagen."""
+def _cubierto(pagina):
+    """Qué parte de la hoja (0 a 1) está tapada por imágenes."""
     area = abs(pagina.rect) or 1.0
     tapado = 0.0
     try:
         for info in pagina.get_image_info():
-            r = pymupdf.Rect(info["bbox"]) & pagina.rect
+            r = (pymupdf.Rect(info["bbox"]) * pagina.rotation_matrix).normalize() & pagina.rect
             if not r.is_empty:
                 tapado += abs(r)
     except Exception:
+        return 0.0
+    return min(1.0, tapado / area)
+
+
+def _ilegible(palabras_):
+    """True si las letras son, en buena parte, símbolos sin significado."""
+    letras = "".join(w[4] for w in palabras_)
+    if len(letras) < 12:
         return False
-    return tapado / area >= MIN_IMAGEN
+    malas = sum(1 for c in letras
+                if c == "\ufffd" or unicodedata.category(c) in ("Co", "Cc", "Cn"))
+    return malas > MAX_ILEGIBLE * len(letras)
+
+
+def _propias(pagina):
+    """Las palabras que el PDF trae escritas, en coordenadas visibles."""
+    ws = pagina.get_text("words")
+    if not pagina.rotation:
+        return ws
+    m = pagina.rotation_matrix
+    return [tuple((pymupdf.Rect(w[:4]) * m).normalize()) + tuple(w[4:]) for w in ws]
+
+
+def _necesita_ocr(pagina, propias):
+    if not os.path.isdir(TESSDATA):
+        return False
+    if len(propias) >= POCAS_PALABRAS:
+        return _ilegible(propias)
+    cubierto = _cubierto(pagina)
+    return (cubierto >= CASI_TODA_IMAGEN
+            or (len(propias) < MIN_PALABRAS and cubierto >= MIN_IMAGEN)
+            or _ilegible(propias))
+
+
+def _clave(pagina):
+    """Identifica la hoja en la memoria; None si no se puede (documento sin archivo)."""
+    # xref y no número de hoja: al sacar la hoja-guía las hojas se renumeran.
+    nombre = pagina.parent.name
+    if not nombre:
+        return None
+    try:
+        st = os.stat(nombre)
+        return (nombre, st.st_mtime_ns, st.st_size, pagina.xref)
+    except OSError:
+        return None
+
+
+def _leer_imagen(pagina):
+    """Las palabras leídas con OCR de la hoja tal como se ve."""
+    r = pagina.rect
+    dpi = min(DPI, (MAX_PIXELES / max(1.0, r.width * r.height)) ** 0.5 * 72)
+    pix = pagina.get_pixmap(dpi=int(dpi), alpha=False, annots=False)
+    leido = pymupdf.open("pdf", pix.pdfocr_tobytes(language=IDIOMAS, tessdata=TESSDATA))
+    try:
+        hoja = leido[0]
+        fx, fy = r.width / hoja.rect.width, r.height / hoja.rect.height
+        return [(w[0] * fx, w[1] * fy, w[2] * fx, w[3] * fy) + tuple(w[4:])
+                for w in hoja.get_text("words")]
+    finally:
+        leido.close()
+
+
+def pendiente(pagina):
+    """True si pedir las palabras de esta hoja va a tardar (hay que leer la imagen).
+
+    El visor lo usa para no quedarse duro cuando solo se pasa el mouse por
+    encima, y para avisar "Leyendo..." cuando de verdad hace falta.
+    """
+    clave = _clave(pagina)
+    return not (clave and clave in _cache) and _necesita_ocr(pagina, _propias(pagina))
 
 
 def palabras(pagina):
-    """Lo mismo que pagina.get_text("words"), con OCR si la hoja es un escaneo."""
-    propias = pagina.get_text("words")
-    if len(propias) >= MIN_PALABRAS or not os.path.isdir(TESSDATA):
-        return propias
-    # xref y no número de hoja: al sacar la hoja-guía las hojas se renumeran.
-    clave = (pagina.parent.name, pagina.xref)
-    if clave in _cache:
+    """Las palabras de la hoja como las da get_text("words"), con OCR si hace
+    falta y siempre en las coordenadas que se ven."""
+    clave = _clave(pagina)
+    if clave and clave in _cache:
         return _cache[clave]
+    propias = _propias(pagina)
+    if not _necesita_ocr(pagina, propias):
+        return propias
     leidas = propias
     try:
-        if _es_escaneo(pagina):
-            tp = pagina.get_textpage_ocr(language=IDIOMAS, dpi=DPI, full=True,
-                                         tessdata=TESSDATA)
-            leidas = pagina.get_text("words", textpage=tp) or propias
+        ocr_ = _leer_imagen(pagina)
+        # Si la imagen no dice bastante más que el texto propio (una diapositiva
+        # con foto de fondo), queda el propio, que es exacto.
+        if len(ocr_) >= len(propias) + MIN_PALABRAS or (ocr_ and (
+                len(propias) < MIN_PALABRAS or _ilegible(propias))):
+            leidas = ocr_
     except Exception:
         leidas = propias
-    # Un documento nuevo sin nombre (en memoria) no se guarda: la clave no
-    # lo distinguiría de otro.
-    if pagina.parent.name:
+    if clave:
         _cache[clave] = leidas
     return leidas
+
+
+# ---------------------------------------------------------------- buscar ----
+
+def sin_tildes(texto):
+    """Para comparar: minúsculas, sin tildes y con espacios simples."""
+    plano = unicodedata.normalize("NFKD", (texto or "").replace("\u200b", ""))
+    return re.sub(r"\s+", " ", "".join(
+        c for c in plano if not unicodedata.combining(c))).casefold().strip()
+
+
+def buscar(palabras_, texto):
+    """Dónde aparece 'texto' entre las palabras de una hoja.
+
+    Devuelve [(inicio, fin), ...], índices de la lista de palabras (fin
+    incluido). No distingue mayúsculas ni tildes ("pagina" encuentra "página") y
+    una frase partida entre dos renglones es UN resultado. Sirve igual para el
+    texto propio y para el leído de una foto.
+    """
+    q = sin_tildes(texto)
+    if not q:
+        return []
+    inicios, junto = [], ""
+    for w in palabras_:
+        inicios.append(len(junto))
+        junto += sin_tildes(w[4]) + " "
+    salida, desde = [], 0
+    import bisect
+    while True:
+        k = junto.find(q, desde)
+        if k < 0:
+            return salida
+        par = (bisect.bisect_right(inicios, k) - 1,
+               bisect.bisect_right(inicios, k + len(q) - 1) - 1)
+        if not salida or salida[-1] != par:
+            salida.append(par)
+        desde = k + len(q)

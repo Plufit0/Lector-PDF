@@ -204,9 +204,18 @@ def _vecinos(renglones, rect):
             abajo[0][2] if abajo else "")
 
 
+def _comun(a, b):
+    """Superficie que comparten dos recuadros. A mano y no con (a & b): se
+    pregunta por cada palabra de la hoja para cada marca, y con los objetos de
+    PyMuPDF guardar una hoja muy marcada tardaba varias veces más."""
+    ancho = min(a.x1, b.x1) - max(a.x0, b.x0)
+    alto = min(a.y1, b.y1) - max(a.y0, b.y0)
+    return ancho * alto if ancho > 0 and alto > 0 else 0.0
+
+
 def _debajo(palabras, rect, fraccion):
     return _juntar([(wr, t) for wr, t in palabras
-                    if (wr & rect).get_area() > fraccion * wr.get_area()])
+                    if _comun(wr, rect) > fraccion * wr.width * wr.height])
 
 
 def _agrupar_dibujos(dibujos):
@@ -500,8 +509,8 @@ def lugar_numero(rect, palabras, ocupados, hoja):
         x = max(1.0, min(x, hoja.width - d - 1))
         y = max(1.0, min(y, hoja.height - d - 1))
         c = pymupdf.Rect(x, y, x + d, y + d)
-        tapa = sum((c & wr).get_area() for wr, _t in palabras if c.intersects(wr))
-        tapa += 0.5 * sum((c & o).get_area() for o in ocupados if c.intersects(o))
+        tapa = sum(_comun(c, wr) for wr, _t in palabras)
+        tapa += 0.5 * sum(_comun(c, o) for o in ocupados)
         if mejor is None or tapa < mejor[0] - 0.01:
             mejor = (tapa, x, y)
     return mejor[1], mejor[2]
@@ -511,8 +520,8 @@ def poner_numero(doc, pagina, matriz, x, y, n, autor):
     """Círculo violeta con el número de la marca, como anotación propia.
 
     Es una FreeText (así trae la letra) con el dibujo reemplazado por un
-    círculo. Si el reemplazo falla, o la hoja está rotada, queda el cuadrado
-    de PyMuPDF con el número: se ve igual.
+    círculo, derecho aunque la hoja venga girada. Si el reemplazo falla, queda
+    el cuadrado de PyMuPDF con el número: se entiende igual.
     """
     d = 15.0
     x = max(1.0, min(x, pagina.rect.width - d - 1))
@@ -520,12 +529,11 @@ def poner_numero(doc, pagina, matriz, x, y, n, autor):
     rect = (pymupdf.Rect(x, y, x + d, y + d) * matriz).normalize()
     annot = pagina.add_freetext_annot(rect, str(n), fontsize=8.5, fontname="helv",
                                       text_color=(1, 1, 1), fill_color=VIOLETA,
-                                      border_width=0, align=pymupdf.TEXT_ALIGN_CENTER)
+                                      border_width=0, align=pymupdf.TEXT_ALIGN_CENTER,
+                                      rotate=pagina.rotation)
     annot.set_info(title=autor, content=str(n))
     annot.update()
     doc.xref_set_key(annot.xref, "NM", "(%snum-%d)" % (PREFIJO, n))
-    if pagina.rotation:
-        return
     try:
         clase, valor = doc.xref_get_key(annot.xref, "AP/N")
         if clase != "xref":
@@ -536,9 +544,14 @@ def poner_numero(doc, pagina, matriz, x, y, n, autor):
         s = str(n)
         letra = 8.5 if n < 100 else 6.5
         ancho = pymupdf.get_text_length(s, fontname="helv", fontsize=letra)
+        # El círculo es igual desde cualquier lado; el número va girado al revés
+        # que la hoja, para que se lea derecho.
+        a, b = {90: (0, 1), 180: (-1, 0), 270: (0, -1)}.get(pagina.rotation, (1, 0))
+        dx, dy = -ancho / 2, -letra * 0.36
         flujo = ("q 1 1 1 RG 1.2 w %.4f %.4f %.4f rg %s B "
-                 "BT /Helv %.2f Tf 1 1 1 rg 1 0 0 1 %.2f %.2f Tm (%s) Tj ET Q"
-                 % (VIOLETA + (_circulo_pdf(cx, cy, r), letra, cx - ancho / 2, cy - letra * 0.36, s)))
+                 "BT /Helv %.2f Tf 1 1 1 rg %d %d %d %d %.2f %.2f Tm (%s) Tj ET Q"
+                 % (VIOLETA + (_circulo_pdf(cx, cy, r), letra, a, b, -b, a,
+                               cx + a * dx - b * dy, cy + b * dx + a * dy, s)))
         doc.update_stream(xref, flujo.encode("latin-1"))
     except Exception:
         pass
