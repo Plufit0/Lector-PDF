@@ -1990,6 +1990,18 @@ def main():
     with open(sin_clave, "rb") as f:
         check(fallo and f.read() == antes_bytes, "avisa el error y la copia queda como estaba")
     check(not os.path.exists(sin_clave + ".tmp-lector"), "sin dejar basura al lado")
+    if WINDOWS:
+        # Lo mismo sin simular: Windows no deja reemplazar un archivo que otro
+        # programa tiene abierto (lo que pasa con la copia abierta en Acrobat).
+        with open(sin_clave, "rb") as abierto:
+            try:
+                A.guardar(origen, sin_clave, {})
+                fallo = False
+            except OSError:
+                fallo = True
+            igual = abierto.read() == antes_bytes
+        check(fallo and igual and not os.path.exists(sin_clave + ".tmp-lector"),
+              "con la copia abierta en otro programa, avisa y no la toca")
 
     print("\n== 24. Con muchas notas el mouse sigue liviano ==")
     muchas = [{"tipo": "texto", "x": 50.0, "y": 10.0 + k * 15, "color": (0, 0, 0),

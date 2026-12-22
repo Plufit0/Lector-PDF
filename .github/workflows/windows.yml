@@ -1,0 +1,120 @@
+# Prueba el programa en un Windows de verdad y arma el .exe. No publica nada:
+# todo queda como archivos adjuntos de la corrida, y subirlo a Releases es a mano.
+name: Windows
+
+on:
+  push:
+    branches: [claude/sharp-bardeen-90h2kw]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUNBUFFERED: "1"
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  pruebas:
+    name: Pruebas y capturas al ${{ matrix.escala }}%
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        escala: [100, 150]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --disable-pip-version-check pymupdf pillow
+      - name: Escala de pantalla
+        run: python .github/prueba_windows.py escala ${{ matrix.escala }}
+      - name: autotest.py
+        shell: bash
+        run: |
+          mkdir -p salida
+          python autotest.py 2>&1 | tee salida/autotest-${{ matrix.escala }}.txt
+      - name: Capturas
+        if: ${{ !cancelled() }}
+        run: python .github/prueba_windows.py capturas salida ${{ matrix.escala }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: capturas-${{ matrix.escala }}
+          path: salida
+
+  instalar:
+    name: instalar.ps1
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --disable-pip-version-check pymupdf pillow
+      - run: python .github/prueba_windows.py escala 100
+      - name: Instalar (dos veces, la segunda encima de la primera)
+        run: |
+          $pw = Join-Path (Split-Path (Get-Command python).Source) "pythonw.exe"
+          foreach ($vez in 1, 2) {
+            powershell -ExecutionPolicy Bypass -File instalar.ps1 -Python $pw
+            if ($LASTEXITCODE -ne 0) { throw "instalar.ps1 fallo ($LASTEXITCODE)" }
+          }
+          (Get-Acl "C:\Program Files\Mios\LectorPDF").Access | Format-Table IdentityReference, FileSystemRights
+      - name: Abrir desde el acceso directo del escritorio
+        run: |
+          $lnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Lector PDF.lnk"
+          python .github/prueba_windows.py abre salida instalado $lnk
+      - name: autotest.py desde la carpeta instalada
+        shell: bash
+        run: python "C:/Program Files/Mios/LectorPDF/autotest.py" 2>&1 | tee salida/autotest-instalado.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: instalar
+          path: salida
+
+  exe:
+    name: LectorPDF.exe
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --disable-pip-version-check pymupdf pillow pyinstaller
+      - run: python .github/prueba_windows.py escala 100
+      - name: Armar el .exe
+        run: |
+          powershell -ExecutionPolicy Bypass -File armar_exe.ps1 -Python (Get-Command python).Source
+          if ($LASTEXITCODE -ne 0) { throw "armar_exe.ps1 fallo ($LASTEXITCODE)" }
+          Get-FileHash dist\LectorPDF.exe | Format-List
+      - name: Abrirlo, dibujar, guardar y cerrar
+        run: python .github/prueba_windows.py uso salida exe dist\LectorPDF.exe
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: capturas-exe
+          path: salida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LectorPDF-exe
+          path: dist/LectorPDF.exe
+          if-no-files-found: error
