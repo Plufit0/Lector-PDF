@@ -321,7 +321,7 @@ class Ayudante:
             self._trabajar_aca()
         for al in pendientes.values():
             if al is not None:
-                al(False, "el ayudante se cerro", None)
+                al(False, "se interrumpió el trabajo; probá de nuevo", None)
 
     def _vigilar(self):
         """Un ayudante que nunca llegó a conectarse no manda aviso de caída."""

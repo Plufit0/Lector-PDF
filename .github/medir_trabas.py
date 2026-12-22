@@ -299,14 +299,14 @@ def medir(programa, carpeta, salida, *partes):
         correr(app, [])
         app.visor.zoom_ancho()
         mb = []
-        for vuelta in range(3):
+        for vuelta in range(8):
             for k in range(app.visor.doc.page_count):
                 app.visor.ir_pagina(k)
                 correr(app, [], cola=0.0)
             # La ventana y, en las versiones que los tienen, sus ayudantes.
             mb.append(sum(memoria_mb(pid) for pid in [os.getpid()] + [
                 a._proceso.pid for a in getattr(app, "ayudantes", ()) if a._proceso]))
-        anotar("Memoria tras 1, 2 y 3 recorridas (MB)", mb)
+        anotar("Memoria tras 1, 4 y 8 recorridas (MB)", [mb[0], mb[3], mb[7]])
     app._soltar_visor()
     app.destroy()
     with open(salida, "w", encoding="utf-8") as f:

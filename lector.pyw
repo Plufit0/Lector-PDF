@@ -1737,11 +1737,11 @@ class Visor(ttk.Frame):
     def _podar(self):
         """Olvida las hojas que hace mas que no se ven si ya ocupan demasiado."""
         total = 0
-        for clave in reversed(list(self._hojas)):
+        for n, clave in enumerate(reversed(list(self._hojas))):
             hoja = self._hojas[clave]
             total += sum((c[2] - c[0]) * (c[3] - c[1])
                          for k, c in hoja.cajas.items() if k in hoja.trozos)
-            if total > MAX_GUARDADO and hoja is not self._hoja:
+            if (total > MAX_GUARDADO or n > 40) and hoja is not self._hoja:
                 del self._hojas[clave]
 
     def _area_visible(self):
