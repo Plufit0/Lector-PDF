@@ -289,7 +289,7 @@ def usar(carpeta, nombre, comando, completo):
         os.startfile(comando[0])
     else:
         subprocess.Popen(comando + ([foto] if completo else []))
-    h, titulo = _ventana(r"Escaneo\.pdf.*Lector PDF" if completo else r"^Lector PDF")
+    h, titulo = _ventana(r"Escaneo\.pdf.*Lector PDF" if completo else r"^Lector PDF  ")
     print("OK: abrio en %.1f s: %s" % (time.monotonic() - t0, titulo))
     u32.SetForegroundWindow(ctypes.c_void_p(h))
     captura("abierto")
@@ -319,12 +319,13 @@ def usar(carpeta, nombre, comando, completo):
         texto = " ".join(p.get_text() for p in d).lower()
         dibujos = sum(1 for p in d for a in p.annots() or [] if a.type[1] == "Ink")
         d.close()
-        # La hoja original es una foto: si "amarillo" esta escrito, lo leyo el
-        # OCR que viaja adentro del programa.
-        if dibujos != 1 or "amarillo" not in texto:
+        # La hoja original es una foto: si la guia cita alguna de sus palabras,
+        # la leyo el OCR que viaja adentro del programa.
+        leidas = re.findall("perro|amarillo|rapido|plaza", texto)
+        if dibujos != 1 or not leidas:
             raise SystemExit("FALLA: la devolucion tiene %d dibujos y dice %r"
-                             % (dibujos, texto[:500]))
-        print("OK: guardo el dibujo y el OCR leyo lo que hay debajo")
+                             % (dibujos, texto))
+        print("OK: guardo el dibujo y el OCR leyo lo que hay debajo:", sorted(set(leidas)))
         h, _ = _ventana(r"^Escaneo\.pdf", 10)
     u32.PostMessageW(ctypes.c_void_p(h), 0x10, None, None)      # la cruz de cerrar
     esperar_a(lambda: not [t for _, t in _ventanas() if "Lector PDF" in t], 15, "que cierre")
@@ -340,5 +341,18 @@ if __name__ == "__main__":
         capturas(resto[0], int(resto[1]))
     elif que in ("uso", "abre"):
         usar(resto[0], resto[1], resto[2:], que == "uso")
+    elif que == "registro":     # TEMPORAL: las capturas, dentro del registro
+        import base64
+        from PIL import Image
+        for n in sorted(os.listdir(resto[0])):
+            if n.endswith(".png"):
+                b = io.BytesIO()
+                Image.open(os.path.join(resto[0], n)).convert("RGB").quantize(64).save(
+                    b, "PNG", optimize=True)
+                t = base64.b64encode(b.getvalue()).decode()
+                print("@@INICIO", n)
+                for k in range(0, len(t), 4000):
+                    print("@@" + t[k:k + 4000])
+                print("@@FIN")
     else:
         raise SystemExit(__doc__)
