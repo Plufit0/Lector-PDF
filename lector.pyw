@@ -1767,18 +1767,19 @@ class Visor(ttk.Frame):
             self._previa = None
         self._encargar([(hoja, k) for k in hoja.cerca_de(self._area_visible())])
         if nueva and self._falta_ver():
-            # En una seguidilla (Ctrl+rueda) de hojas que tardan no se espera:
-            # vienen mas tirones. Ni antes de que el ayudante haya abierto el PDF.
+            # En una seguidilla (Ctrl+rueda) casi no se espera, y si la hoja tarda,
+            # nada: vienen mas tirones. Ni antes de que el ayudante haya abierto el PDF.
             espera = ESPERA_HOJA
-            if not self._llego_algo or (not self._viene_rapido and
-                                        time.monotonic() - self._ultimo_dibujo < 0.15):
+            if not self._llego_algo:
                 espera = 0.0
+            elif time.monotonic() - self._ultimo_dibujo < 0.15:
+                espera = 0.02 if self._viene_rapido else 0.0
             fin = time.monotonic() + espera
             for k in self._falta_ver():
                 n = self._pedidos.get((hoja.clave, k))
                 if n is not None:
                     self.app.dibujo.esperar(n, max(0.0, fin - time.monotonic()))
-            if espera:
+            if espera == ESPERA_HOJA:
                 self._viene_rapido = not self._falta_ver()
             if self._falta_ver():
                 self._poner_provisoria()
@@ -4190,7 +4191,7 @@ class App(tk.Tk):
     def esperar(self, quien, pedido):
         """Espera un pedido sin que la ventana quede dura: se sigue dibujando, se
         puede mover y achicar, pero no recibe clics ni teclas hasta que termine."""
-        if quien.esperar(pedido, 0.12):
+        if quien.esperar(pedido, 0.04):
             return
         freno = self.visor.pie if self.visor is not None else self.biblioteca.estado
         foco, etiquetas = self.focus_get(), freno.bindtags()

@@ -68,6 +68,9 @@ class Obrero:
         doc, self.doc, self._cual = self.doc, None, None
         if doc is not None:
             doc.close()
+            # Las fotos ya abiertas de ese PDF: hasta 256 MB que no sirven mas.
+            import pymupdf
+            pymupdf.TOOLS.store_shrink(100)
 
     def abrir(self, cual):
         """cual: (número de apertura, ruta, contraseña). El número cambia cada vez
