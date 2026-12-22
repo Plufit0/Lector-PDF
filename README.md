@@ -137,6 +137,7 @@ saca la hoja-guía y los números, y los vuelve a hacer al guardar.
 | `idiomas.py` | todos los textos de la interfaz, en español e inglés |
 | `ayuda.py` | la ayuda del botón `?` (F1): pasos y atajos |
 | `estilo.py` | colores, botones e iconos |
+| `ayudante.py` | el trabajo pesado (dibujar la hoja, leer fotos, buscar, guardar) en un proceso aparte, para que la ventana no se trabe |
 | `memoria.py` | página donde quedó cada PDF y borrador de las marcas sin guardar |
 | `errores.py` | registro de errores de la sesión |
 | `mano.cur` | el cursor de mano para arrastrar la hoja |
@@ -281,6 +282,7 @@ the guide page and the numbers, and rebuilds them when saving.
 | `idiomas.py` | every interface text, in Spanish and English |
 | `ayuda.py` | the help behind the `?` button (F1): steps and shortcuts |
 | `estilo.py` | colors, buttons and icons |
+| `ayudante.py` | the heavy work (drawing pages, reading scans, searching, saving) in a separate process, so the window never freezes |
 | `memoria.py` | last page of each PDF and draft of the unsaved marks |
 | `errores.py` | session error log |
 | `mano.cur` | the hand cursor for dragging the sheet |

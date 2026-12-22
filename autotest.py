@@ -8,6 +8,7 @@ Es la red de seguridad del programa: si algo de esto falla, la devolucion que
 se mande va a llegar incompleta o corrida de lugar.
 
     python autotest.py
+    python autotest.py trabas      (solo la parte que mide las pausas)
 """
 
 import os
@@ -102,6 +103,143 @@ def pdf_de_prueba(ruta, paginas=3):
     d.close()
 
 
+def peor_pausa(app, gestos, tope=90.0):
+    """Hace los gestos [(segundo, funcion)] como los haria una persona (los que
+    llegan con la ventana ocupada se juntan) y devuelve, en segundos, la vez que
+    la ventana mas tardo en volver a atender, hasta que no quede nada pendiente."""
+    gestos, latido = list(gestos), [time.perf_counter(), 0.0]
+    t0 = quieta = latido[0]
+
+    def update():       # tambien cuentan las vueltas que da el programa al esperar
+        type(app).update(app)
+        ahora = time.perf_counter()
+        latido[1] = max(latido[1], ahora - latido[0])
+        latido[0] = ahora
+    app.update = update
+    try:
+        while time.perf_counter() - t0 < tope:
+            while gestos and t0 + gestos[0][0] <= time.perf_counter():
+                gestos.pop(0)[1]()
+            app.update()
+            if gestos or app.visor.trabajando():
+                quieta = latido[0]
+            elif latido[0] - quieta > 0.2:
+                break
+            time.sleep(0.001)
+            latido[0] = time.perf_counter()
+    finally:
+        del app.update
+    return latido[1]
+
+
+def probar_trabas(app, tmp):
+    """La ventana sigue atendiendo aunque el trabajo sea pesado (decision 12).
+
+    El limite es holgado a proposito, para una maquina lenta: con el trabajo hecho
+    en la ventana, cada una de estas pausas era de varios segundos.
+    """
+    print("\n== 25. La ventana no se traba ==")
+    import io
+    import random
+    from PIL import Image, ImageDraw, ImageFont
+    azar = random.Random(3)
+    plano, escaneo = os.path.join(tmp, "plano.pdf"), os.path.join(tmp, "escaneo-pesado.pdf")
+    d = pymupdf.open()
+    for _ in range(3):
+        p = d.new_page(width=1190, height=842)
+        lineas = []
+        for _ in range(40000):
+            x, y = azar.random() * 1190, azar.random() * 842
+            lineas.append("%.2f 0 .5 RG 1 w %.1f %.1f m %.1f %.1f %.1f %.1f %.1f %.1f c S" % (
+                azar.random(), x, y, x + 30, y, x, y + 30, x + azar.random() * 40, y + 20))
+        x = d.get_new_xref()
+        d.update_object(x, "<<>>")
+        d.update_stream(x, "\n".join(lineas).encode())
+        p.set_contents(x)
+    t0 = time.perf_counter()
+    d[0].get_pixmap(matrix=pymupdf.Matrix(1.5, 1.5))
+    una = time.perf_counter() - t0
+    d.save(plano)
+    d.close()
+    d = pymupdf.open()
+    letra = ImageFont.load_default(size=44)
+    for k in range(2):
+        im = Image.new("L", (2480, 3508), 250)
+        for y in range(200, 3300, 80):
+            ImageDraw.Draw(im).text((200, y), "la ficha %d avanza al casillero siguiente de la "
+                                    "mesa y espera su turno para jugar" % k, fill=20, font=letra)
+        b = io.BytesIO()
+        im.save(b, "JPEG")
+        d.new_page(width=595, height=842).insert_image((0, 0, 595, 842), stream=b.getvalue())
+    d.save(escaneo)
+    d.close()
+    LIMITE = 0.7
+
+    def rapida(que, pausa):
+        check(pausa < LIMITE, que, "peor pausa %.0f ms" % (pausa * 1000))
+
+    print("  (dibujar una vez el plano lleva %.1f s en esta maquina)" % una)
+    rapida("abrir un plano pesado", peor_pausa(app, [(0, lambda: app.abrir_pdf(plano))]))
+    v = app.visor
+    v.zoom_ancho()
+    medio = (v.canvas.winfo_width() // 2, v.canvas.winfo_height() // 2)
+    rapida("Ctrl+rueda, doce tirones seguidos", peor_pausa(app, [
+        (k * 0.04, lambda: v._rueda(Evento(*medio, delta=120, state=4))) for k in range(12)]))
+    fin = time.monotonic() + 60     # lo que no se ve llega despues
+    while not v._hoja.completa() and time.monotonic() < fin:
+        esperar(app, 0.05)
+    check(v._hoja.completa() and not v.canvas.find_withtag("provisoria"),
+          "y termina mostrando la hoja nitida, entera")
+    v.zoom_pagina()
+    rapida("pasar de hoja y volver", peor_pausa(app, [
+        (0, lambda: v.ir_pagina(1)), (0.3, lambda: v.ir_pagina(2)), (0.6, lambda: v.ir_pagina(0))]))
+    z = v.zoom
+    entera = v.doc[0].get_pixmap(matrix=pymupdf.Matrix(z, z), alpha=False)
+    suma = v._hoja.recorte((0, 0) + v._hoja.tam)
+    from PIL import ImageChops
+    distinta = ImageChops.difference(suma, Image.frombytes(
+        "RGB", (entera.width, entera.height), entera.samples)).getextrema()
+    check(max(m for _, m in distinta) < 60, "los pedazos arman la misma hoja", str(distinta))
+
+    app.abrir_pdf(escaneo)
+    v = app.visor
+    peor_pausa(app, [])
+    rapida("pasar el mouse por un escaneo", peor_pausa(app, [
+        (k * 0.02, lambda k=k: v._al_mover_mouse(Evento(300 + 5 * k, 300))) for k in range(20)]))
+    a, b = v._a_canvas(60, 60), v._a_canvas(400, 200)
+    rapida("elegir texto en un escaneo que no se habia leido", peor_pausa(app, [
+        (0, lambda: v._click(Evento(*a))), (0.02, lambda: v._arrastre(Evento(*b))),
+        (0.04, lambda: v._soltar(Evento(*b)))]))
+    check("casillero" in v._texto_sel and v.panel.winfo_manager(),
+          "y el texto queda elegido cuando termina de leerlo", repr(v._texto_sel)[:60])
+    v._limpiar_seleccion()
+    v.marcas[1] = [{"tipo": "lapiz", "color": (1, 0, 0), "grosor": 2.0, "nombre": "",
+                    "trazos": [[(60, 100), (300, 102)]]}]
+    v.ruta_guardado = os.path.join(tmp, "escaneo-pesado-devolucion.pdf")
+    rapida("guardar un escaneo que no se habia leido", peor_pausa(app, [(0, v.guardar)]))
+    d = pymupdf.open(v.ruta_guardado)
+    check(d.page_count == 3 and "casillero" in d[0].get_text(), "y la guia cita lo que dice la foto")
+    d.close()
+
+    # Un PDF que tumba al ayudante no deja la ventana sin hoja.
+    for a in app.ayudantes:
+        a._proceso.kill()
+    v.ir_pagina(1)
+    esperar(app, 0.3)
+    peor_pausa(app, [])
+    check(v._hoja.completa() and v.pno == 1, "si el ayudante se cae, la hoja se ve igual")
+    v.set_zoom(v.zoom * 1.1)
+    peor_pausa(app, [])
+    check(v._hoja.completa() and app.dibujo.listo(), "y arranca otro")
+    for a in app.ayudantes:
+        a._trabajar_aca()
+    v.ir_pagina(0)
+    v.set_zoom(v.zoom * 1.1)
+    peor_pausa(app, [])
+    check(v._hoja.completa() and "casillero" in " ".join(w[4] for w in v._palabras_pagina()),
+          "sin ayudante el programa anda igual, solo que mas lento")
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="autotest_lector_")
     origen = os.path.join(tmp, "manual.pdf")
@@ -110,6 +248,10 @@ def main():
     print("\n== 1. Abrir el programa y el PDF ==")
     app = lector.App()
     app.update()
+    if sys.argv[1:] == ["trabas"]:
+        probar_trabas(app, tmp)
+        app.destroy()
+        return resumen(tmp)
     app.abrir_pdf(origen)
     esperar(app, 0.15)      # que ya haya corrido el "hoja entera" del arranque
     v = app.visor
@@ -1803,12 +1945,12 @@ def main():
     check(ocr.buscar(pal, "documento") == [(1, 2)] and ocr.buscar(pal, "la docu") == [(0, 1)],
           "y palabras cortadas con guion entre dos renglones", str(ocr.buscar(pal, "documento")))
 
-    ocr._cache.clear()
     app.abrir_pdf(foto)
     esperar(app, 0.15)
     v = app.visor
     v._al_mover_mouse(Evento(300, 300))
-    check(not ocr._cache, "pasar el mouse por una foto no la lee (antes congelaba la ventana)")
+    esperar(app, 0.3)
+    check(0 not in v._palabras and 0 in v._sin_leer, "pasar el mouse por una foto no la lee (antes congelaba la ventana)")
     v.abrir_busqueda()
     v.entrada_buscar.insert(0, "verde salta")
     v.buscar(1)
@@ -2028,6 +2170,8 @@ def main():
     ms = (time.perf_counter() - t0) * 1000
     check(ms < 20, "medir 40 notas en cada movimiento no se siente", "%.1f ms" % ms)
 
+    probar_trabas(app, tmp)
+
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.
     esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar",
@@ -2037,7 +2181,10 @@ def main():
           " || ".join(inesperados)[:300])
 
     app.destroy()
+    return resumen(tmp)
 
+
+def resumen(tmp):
     print("\n" + "=" * 70)
     if fallos:
         print("FALLAN %d de %d comprobaciones:" % (len(fallos), len(fallos) + len(hechos)))
