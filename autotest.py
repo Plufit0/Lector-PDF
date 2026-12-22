@@ -1918,6 +1918,9 @@ def main():
         v = app.visor
         check(v.pno == 2, "reabre en la pagina donde se dejo", "pagina %d" % (v.pno + 1))
         check("3" in v.pie.cget("text"), "y lo avisa abajo", v.pie.cget("text"))
+        v._al_redimensionar()
+        check("3" in v.pie.cget("text"), "y el aviso no se borra al acomodarse la ventana",
+              v.pie.cget("text"))
         v._agregar({"tipo": "texto", "x": 90.0, "y": 300.0, "texto": "no me pierdas",
                     "color": (0.88, 0.19, 0.19)})
         esperar(app, 1.8)

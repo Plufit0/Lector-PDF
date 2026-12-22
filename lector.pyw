@@ -1427,7 +1427,12 @@ class Visor(ttk.Frame):
         donde = self.canvas.yview()[0]
         if self.modo_zoom != "libre":
             self._reajustar()
+        # Redibujar limpia la barra de abajo. En una PC lenta la ventana termina
+        # de acomodarse despues del "Seguis en la pagina 3", y lo borraba.
+        aviso = "" if self._editor is not None else self.pie.cget("text")
         self.render(donde)
+        if aviso:
+            self.pie.config(text=aviso)
 
     def _reajustar(self):
         """Recalcula el zoom segun el modo, sin redibujar."""
