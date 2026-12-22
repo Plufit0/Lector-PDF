@@ -564,11 +564,15 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
                         if 0 <= n < doc.page_count and marcas[n]}
             entradas = guia.armar(
                 {n: l for n, l in marcas.items() if n in palabras}, palabras,
-                rect_marca)
+                rect_marca, {n: pymupdf.Rect(doc[n].rect) for n in palabras})
         except Exception as e:
             fallos.append("hoja-guia: %s" % e)
         for numero, lista in sorted(marcas.items()):
             if numero < 0 or numero >= doc.page_count:
+                # El archivo cambió desde que se abrió (se volvió a bajar con
+                # menos hojas): esas marcas no entran y hay que decirlo.
+                fallos += ["pagina %d, %s: el PDF ya no tiene esa hoja" % (numero + 1, mk["nombre"])
+                           for mk in lista]
                 continue
             pagina = doc[numero]
             # Espacio sin rotar: identidad si la pagina no esta rotada.

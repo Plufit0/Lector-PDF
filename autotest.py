@@ -248,6 +248,218 @@ def probar_trabas(app, tmp):
           "sin ayudante el programa anda igual, solo que mas lento")
 
 
+def probar_guia():
+    """Los casos en que la hoja-guía se entendía mal (vuelta completa, dic-2026)."""
+    import ocr
+    print("\n== 26. La guia no se malinterpreta ==")
+    R = (0.88, 0.19, 0.19)
+
+    def renglon(x, y, texto):
+        salida = []
+        for p in texto.split():
+            salida.append((pymupdf.Rect(x, y, x + 6 * len(p), y + 12), p))
+            x += 6 * len(p) + 4
+        return salida
+
+    def raya(x0, y0, x1, y1, color=R, **kw):
+        # con el temblor de una mano: ida y vuelta de medio punto
+        pts = [(x0 + (x1 - x0) * i / 20, y0 + (y1 - y0) * i / 20 + (i % 2) * 0.6) for i in range(21)]
+        return dict(tipo="lapiz", color=color, grosor=2.0, trazos=[pts], **kw)
+
+    def guia(marcas, palabras):
+        return [e["det"] for e in G.armar({0: marcas}, {0: palabras}, A.rect_marca,
+                                          {0: pymupdf.Rect(0, 0, 595, 842)})]
+
+    pal = []
+    for k in range(8):
+        pal += renglon(50, 100 + 16 * k, "izquierda uno dos tres cuatro %d" % k)
+        pal += renglon(310, 100 + 16 * k, "derecha cinco seis siete ocho %d" % k)
+    d = guia([raya(40, 100, 41, 140)], pal)
+    check("izquierda" in d[0] and "derecha" not in d[0],
+          "una raya al margen cita solo su columna", d[0][:120])
+    d = guia([raya(50, 106, 150, 106), raya(50, 122, 150, 122)], pal)
+    check(len(d) == 2 and all("tachado" in x for x in d),
+          "dos renglones seguidos tachados son dos tachados", str(d)[:160])
+    d = guia([raya(50, 100, 98, 112), raya(50, 112, 98, 100)], pal)
+    check(len(d) == 1 and "cruz (X)" in d[0], "una X sobre una palabra dice que es una cruz", d[0][:120])
+    d = guia([raya(400, 400, 200, 300)], pal)
+    check("subrayado" not in d[0] and "tachado" not in d[0] and "recta" in d[0],
+          "una raya en diagonal no es un subrayado", d[0][:120])
+    d = guia([raya(200, 300, 300, 300), raya(288, 296, 300, 300), raya(288, 304, 300, 300)], pal)
+    check("flecha" in d[0], "una flecha acostada con la punta fina no es un tachado", d[0][:120])
+    una = raya(400, 400, 320, 214)
+    una["trazos"][0] += [(330, 222), (320, 214), (321, 227)]
+    d = guia([una], pal)
+    check("flecha" in d[0], "una flecha de un solo trazo se reconoce", d[0][:120])
+    d = guia([raya(50, 106, 90, 106, nombre="a"),
+              dict(tipo="texto", x=300.0, y=500.0, color=R, texto="igual que alla", ref="a")], pal)
+    check("se refiere a la marca 1" in d[1], "la referencia a otra marca llega a la IA", d[1][-90:])
+    d = guia([dict(tipo="texto", x=300.0, y=500.0, color=R, texto="mal"),
+              raya(310, 495, 340, 215), raya(340, 215, 332, 226), raya(340, 215, 343, 228)], pal)
+    check(any("flecha de la marca" in x for x in d), "la nota sabe que de ella sale una flecha",
+          str(d)[-200:])
+    d = guia([raya(400, 700, 460, 700)], [])
+    check("abajo" in d[0], "sin texto cerca, dice en que parte de la hoja esta", d[0][-80:])
+    def leidas(*renglones):
+        return [(0, 0, 1, 1, p, 0, n, k) for n, r in enumerate(renglones)
+                for k, p in enumerate(r.split())]
+    bien = leidas("FACTURA B N° 0001-00023456", "2 Caja de fichas $ 1.500,00 $ 3.000,00",
+                  "el perro amarillo corre por la plaza")
+    check(ocr.sin_basura(bien) == bien, "de un escaneo no se pierde nada de lo leido")
+    check(ocr.sin_basura(leidas("ie eae eeeeoe E eeee", "Pe Pe ee SESS pe See Cee",
+                                "~ | _» mw \\e ot")) == [],
+          "lo que el OCR inventa en una foto no se cita como texto")
+    check("\ufb01" not in G._guia_pdf([{"pagina": 0, "cab": "", "det": "flecha refiere"}], 1,
+                                      595, 842)[0].get_text().replace("\ufb02", "\ufb01"),
+          "la guia se guarda sin letras pegadas")
+
+
+def probar_raros(app, tmp):
+    """PDFs raros: ni marcas perdidas, ni el original tocado, ni guardados colgados."""
+    print("\n== 27. PDFs raros ==")
+    marca = {"tipo": "lapiz", "color": (1, 0, 0), "grosor": 2.0, "trazos": [[(5, 5), (30, 30)]]}
+    chico = os.path.join(tmp, "carta chica.pdf")
+    d = pymupdf.open()
+    d.new_page(width=72, height=72)
+    d.new_page(width=595, height=842)
+    d.set_page_labels([{"startpage": 0, "style": "r", "firstpagenum": 1}])
+    d.save(chico)
+    d.close()
+    copia = chico[:-4] + "-devolucion.pdf"
+    A.guardar(chico, copia, {0: [dict(marca)]})
+    A.guardar(copia, copia, {0: [dict(marca)]})
+    d = pymupdf.open(copia)
+    check(d.page_count == 3, "con una primera hoja chiquita se guarda igual", str(d.page_count))
+    G.quitar_hojas(d)
+    check([d[i].get_label() for i in range(d.page_count)] == ["i", "ii"],
+          "los numeros de pagina propios quedan como estaban",
+          str([d[i].get_label() for i in range(d.page_count)]))
+    d.close()
+    try:
+        A.guardar(chico, copia, {0: [dict(marca)], 7: [dict(marca)]})
+        aviso = ""
+    except A.MarcasNoGuardadas as e:
+        aviso = str(e)
+    check("pagina 8" in aviso, "una marca en una hoja que ya no existe se avisa", aviso)
+
+    with open(chico, "rb") as f:
+        antes = f.read()
+    app.abrir_pdf(chico)
+    v = app.visor
+    v._agregar(dict(marca))
+    otra = chico[:-4] + "-otra.pdf"
+    respuestas = [chico, otra]
+    pedir = lector.filedialog.asksaveasfilename
+    lector.filedialog.asksaveasfilename = lambda **kw: respuestas.pop(0)
+    v.guardar()
+    lector.filedialog.asksaveasfilename = pedir
+    if v.dialogo_guardado is not None:
+        v.dialogo_guardado.destroy()
+    with open(chico, "rb") as f:
+        check(f.read() == antes and os.path.exists(otra),
+              "eligiendo el nombre del original, no se pisa y se pide otro")
+    app.mostrar_biblioteca()
+    cortado = os.path.join(tmp, "cortado.pdf")
+    with open(cortado, "wb") as f:
+        f.write(antes[:12])          # una descarga que no termino
+    n = len(dialogos)
+    app.abrir_pdf(cortado)
+    dijo = " ".join(dialogos[n:])
+    check(app.visor is None and "dañado" in dijo and "Failed" not in dijo,
+          "un PDF cortado se explica en castellano", dijo[:200])
+
+
+def probar_memoria(tmp):
+    """Las fotos abiertas de una hoja que ya no se mira no se quedan en memoria."""
+    import io
+    from PIL import Image
+    import ayudante
+    print("\n== 28. Memoria con fotos grandes ==")
+    b = io.BytesIO()
+    Image.new("RGB", (3000, 3000), (200, 120, 40)).save(b, "JPEG")
+    ruta = os.path.join(tmp, "fotos grandes.pdf")
+    d = pymupdf.open()
+    for _ in range(2):
+        d.new_page().insert_image(pymupdf.Rect(0, 0, 500, 500), stream=b.getvalue())
+    d.new_page().insert_text((72, 72), "solo texto")
+    d.save(ruta)
+    d.close()
+    sueltas, soltar = [], ayudante._soltar_fotos
+    ayudante._soltar_fotos = lambda: (sueltas.append(1), soltar())
+    obrero, cual = ayudante.Obrero(), (1, ruta, None)
+    cuenta = []
+    for pno in (0, 0, 1, 2, 2):
+        obrero.trozo(cual, pno, 1.0, (0, 0, 400, 400))
+        cuenta.append(len(sueltas))
+    ayudante._soltar_fotos = soltar
+    obrero.cerrar()
+    check(cuenta == [0, 0, 1, 2, 2], "al pasar de hoja se sueltan las fotos de la anterior, y solo ahi",
+          str(cuenta))
+
+
+def probar_teclado(app, tmp):
+    """Sin mouse: poner una nota, moverla y recorrer la lista."""
+    print("\n== 29. Sin mouse ==")
+    ruta = os.path.join(tmp, "sin mouse.pdf")
+    pdf_de_prueba(ruta)
+    app.abrir_pdf(ruta)
+    v = app.visor
+    esperar(app, 0.3)
+
+    def tecla(w, seq):
+        w.focus_force()
+        app.update()
+        w.event_generate(seq, when="now")
+        esperar(app, 0.15)
+
+    tecla(v.canvas, "<KeyPress-t>")
+    tecla(v.canvas, "<Return>")
+    check(v._editor is not None, "T y Enter abren una nota")
+    if v._editor is None:
+        return
+    v._editor.insert("1.0", "por teclado")
+    tecla(v._editor, "<Escape>")
+    check(v.cuenta_marcas() == 1 and v.marcas[0][0]["texto"] == "por teclado"
+          and v.seleccion == [0], "queda puesta y elegida", str((v.marcas, v.seleccion)))
+    x = v.marcas[0][0]["x"]
+    tecla(v.canvas, "<Right>")
+    check(v.marcas[0][0]["x"] > x, "las flechas la mueven")
+    v._limpiar_seleccion()
+    v.ir_pagina(1)
+    v._agregar({"tipo": "texto", "x": 50.0, "y": 50.0, "color": (0, 0, 0), "texto": "en la dos"})
+    v.ir_pagina(0)
+    tecla(v.canvas, "<Control-l>")
+    check(v.ver_lista and app.focus_get() is v.arbol, "Ctrl+L deja el teclado en la lista")
+    tecla(v.arbol, "<Down>")
+    tecla(v.arbol, "<Down>")
+    tecla(v.arbol, "<Return>")
+    check(v.pno == 1 and v.seleccion == [0] and app.focus_get() is v.canvas,
+          "con flechas y Enter se llega a la marca", str((v.pno, v.seleccion)))
+    tecla(v.canvas, "<Control-l>")
+    v.firma_guardada = v._firma()
+    app.mostrar_biblioteca()
+
+
+def probar_aviso_copia(app, tmp):
+    print("\n== 30. Abrir el original cuando ya hay una copia marcada ==")
+    ruta = os.path.join(tmp, "informe.pdf")
+    pdf_de_prueba(ruta)
+    marca = {0: [{"tipo": "texto", "x": 50.0, "y": 50.0, "color": (0, 0, 0), "texto": "ojo"}]}
+    copia = os.path.join(tmp, "informe-devolucion.pdf")
+    A.guardar(ruta, copia, marca)
+    app.abrir_pdf(ruta)
+    esperar(app, 0.6)
+    v = app.visor
+    check("informe-devolucion.pdf" in str(v.pie.cget("text")),
+          "al abrir el original dice donde quedaron las marcas", str(v.pie.cget("text")))
+    v.pie.event_generate("<Button-1>", when="now")
+    esperar(app, 0.6)
+    check(app.visor.ruta == copia and app.visor.cuenta_marcas() == 1,
+          "y un clic abre la copia con las marcas", app.visor.ruta)
+    check("informe" not in str(app.visor.pie.cget("text")), "en la copia no avisa nada")
+    app.mostrar_biblioteca()
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="autotest_lector_")
     origen = os.path.join(tmp, "manual.pdf")
@@ -2179,11 +2391,16 @@ def main():
     check(ms < 20, "medir 40 notas en cada movimiento no se siente", "%.1f ms" % ms)
 
     probar_trabas(app, tmp)
+    probar_guia()
+    probar_raros(app, tmp)
+    probar_memoria(tmp)
+    probar_teclado(app, tmp)
+    probar_aviso_copia(app, tmp)
 
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.
     esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar",
-                 "askyesno: Marcas sin guardar")
+                 "askyesno: Marcas sin guardar", "showwarning: Ese es el original")
     inesperados = [d for d in dialogos if not d.startswith(esperados)]
     check(not inesperados, "el programa no tuvo que mostrar ningun error por su cuenta",
           " || ".join(inesperados)[:300])

@@ -216,7 +216,7 @@ TROZO = (1200, 800)
 # Casi siempre llega antes: sin esta espera, cada cambio de hoja parpadearia.
 ESPERA_HOJA = 0.07
 # Pixeles de hojas ya vistas que se guardan, para volver sin dibujarlas de nuevo.
-MAX_GUARDADO = 36e6
+MAX_GUARDADO = 22e6
 # Cursor de cada herramienta. Un solo lugar: antes estaba copiado en cuatro
 # metodos y era facil que uno quedara distinto.
 CURSORES = {"dibujar": "pencil", "texto": "xterm", "seleccionar": "arrow",
@@ -426,6 +426,20 @@ def ruta_libre(carpeta, base):
 
 
 # =============================================================== biblioteca ==
+
+def devolucion_de(ruta):
+    """La copia con marcas más nueva que hay al lado de este PDF, o None."""
+    carpeta, nombre = os.path.split(ruta)
+    base = os.path.splitext(nombre)[0]
+    patron = re.compile(re.escape(base) + "(?:%s)" % "|".join(map(re.escape, SUFIJOS_DEVOLUCION))
+                        + r"(?:-\d+)?\.pdf$", re.IGNORECASE)
+    try:
+        with os.scandir(carpeta or ".") as it:
+            copias = [(e.stat().st_mtime, e.path) for e in it if patron.match(e.name)]
+    except OSError:
+        return None
+    return max(copias)[1] if copias else None
+
 
 class Biblioteca(ttk.Frame):
     """Pantalla inicial: los PDFs de una carpeta, el mas nuevo primero.
@@ -738,6 +752,7 @@ class Visor(ttk.Frame):
         self._editor_cuerpo = None
         self._editor_alto = None      # alto elegido arrastrando con Texto (puntos PDF)
         self._editor_fijo = False     # el ancho del cuadro lo eligio el usuario
+        self._editor_con_teclado = False    # la nota se abrio con Enter (ver nota_sin_mouse)
         self._medidor = None        # cuadro escondido que mide los renglones de la nota
         self._editor_fuente = None
         self._cursor_actual = CURSORES[self.modo]
@@ -1229,11 +1244,40 @@ class Visor(ttk.Frame):
         sb.pack(side="right", fill="y")
         self.arbol.pack(side="left", fill="both", expand=True)
         self.arbol.bind("<ButtonRelease-1>", self._clic_lista)
+        # Sin mouse (Ctrl+L): flechas para elegir, Enter para ir, Esc para cerrar.
+        for tecla in ("<Return>", "<KP_Enter>"):
+            self.arbol.bind(tecla, lambda e: (self._ir_a_la_elegida(), "break")[1])
+        self.arbol.bind("<Escape>", lambda e: (self.toggle_lista(), self.canvas.focus_set(),
+                                               "break")[2])
         self._anchos_letra = {}     # cuanto mide cada letra (ver _refrescar_lista)
         return p
 
     def toggle_lista(self):
         self._mostrar_lista(not self.ver_lista)
+
+    def lista_con_teclado(self):
+        """Ctrl+L: abre o cierra "Mis marcas" y deja el teclado en la lista."""
+        self.toggle_lista()
+        if not self.ver_lista:
+            self.canvas.focus_set()
+            return
+        marcas = [i for hoja in self.arbol.get_children() for i in self.arbol.get_children(hoja)]
+        if marcas:
+            # Arranca en la primera marca de la hoja que se esta mirando o de
+            # las que siguen.
+            elegida = next((i for i in marcas if int(i[1:].split("-")[0]) >= self.pno), marcas[0])
+            self.arbol.selection_set(elegida)
+            self.arbol.focus(elegida)
+            self.arbol.see(elegida)
+            self.arbol.focus_set()
+
+    def _ir_a_la_elegida(self):
+        iid = self.arbol.focus()
+        self.canvas.focus_set()     # ahora las flechas mueven la marca elegida
+        if iid.startswith("m"):
+            self.ir_a_marca(*(int(n) for n in iid[1:].split("-")))
+        elif iid:
+            self.ir_pagina(int(iid[1:]))
 
     def _mostrar_lista(self, visible):
         self.ver_lista = visible
@@ -3434,6 +3478,31 @@ class Visor(ttk.Frame):
         self.render(self.canvas.yview()[0])
         self._marcar_sucio()
 
+    def avisar_copia(self, copia):
+        """El aviso de abajo, que al tocarlo abre la copia con las marcas. Se va
+        solo con el primer paso que use esa barra."""
+        texto = t("pie_hay_copia") % os.path.basename(copia)
+        if self.pno:
+            texto = t("pie_hay_copia_pagina") % (self.pno + 1) + " " + texto
+        self.pie.config(text=texto, cursor="hand2", foreground=estilo.AZUL)
+
+        def abrir(_e):
+            if str(self.pie.cget("text")) == texto and self.app._confirmar_descartar():
+                self.app.abrir_pdf(copia)
+            elif str(self.pie.cget("text")) != texto:
+                self.pie.config(cursor="", foreground=estilo.GRIS)
+        self.pie.bind("<Button-1>", abrir)
+
+    def nota_sin_mouse(self):
+        """Enter con la herramienta Texto: la nota se abre en el medio de lo que
+        se ve y, al terminarla, queda elegida para moverla con las flechas."""
+        x = self.canvas.winfo_width() / 2
+        y = self.canvas.winfo_height() / 2
+        hoja = self._pagina().rect
+        px_, py_ = self._a_pdf(x, y)
+        self._abrir_editor((min(max(px_ - 60, 0.0), hoja.width), min(max(py_, 0.0), hoja.height)))
+        self._editor_con_teclado = True
+
     def _editar_nota_seleccionada(self):
         marcas = self._marcas_seleccionadas()
         if len(marcas) != 1 or marcas[0]["tipo"] != "texto":
@@ -3463,6 +3532,7 @@ class Visor(ttk.Frame):
         # color, su referencia y su lugar en la lista al confirmar.
         self._no_saltar()
         self._editor_original = original
+        self._editor_con_teclado = False
         self._editor_color = original[1]["color"] if original else self.color
         self._editor_ancho = original[1].get("ancho") if original else None
         self._editor_cuerpo = original[1].get("cuerpo") if original else (
@@ -3658,6 +3728,12 @@ class Visor(ttk.Frame):
             self.modo = "seleccionar"
             self._aplicar_cursor()
             self._pintar_botones()
+        if self._editor_con_teclado and texto.strip():
+            self.seleccion = [len(self.marcas[self.pno]) - 1]
+            self.render(self.canvas.yview()[0])
+            self._refrescar_panel()
+            self.canvas.focus_set()
+        self._editor_con_teclado = False
         self._actualizar_pie()
         self._programar_borrador()      # si se cancelo, el borrador no la guarda
 
@@ -3789,7 +3865,7 @@ class Visor(ttk.Frame):
             texto = t("pie_cargando")
         else:
             texto = ""
-        self.pie.config(text=texto)
+        self.pie.config(text=texto, cursor="", foreground=estilo.GRIS)
 
     # ------------------------------------------------------------ guardar ----
 
@@ -3817,12 +3893,19 @@ class Visor(ttk.Frame):
                 if base.endswith(suf):
                     base = base[:-len(suf)]
             sugerida = ruta_libre(carpeta, base)
-            destino = filedialog.asksaveasfilename(
-                parent=self, title=t("dlg_guardar_titulo"),
-                initialdir=carpeta, initialfile=os.path.basename(sugerida),
-                defaultextension=".pdf", filetypes=[("PDF", "*.pdf")])
-            if not destino:
-                return
+            while True:
+                destino = filedialog.asksaveasfilename(
+                    parent=self, title=t("dlg_guardar_titulo"),
+                    initialdir=carpeta, initialfile=os.path.basename(sugerida),
+                    defaultextension=".pdf", filetypes=[("PDF", "*.pdf")])
+                if not destino:
+                    return
+                # El original no se toca ni aunque se elija su nombre y se le
+                # diga que si al "¿Reemplazar?" de Windows.
+                if not (A.misma_ruta(destino, self.ruta) and not A.es_devolucion(self.doc)):
+                    break
+                messagebox.showwarning(t("dlg_original_titulo"), t("dlg_original_cuerpo"),
+                                       parent=self)
         else:
             destino = self.ruta_guardado
 
@@ -4142,8 +4225,8 @@ class App(tk.Tk):
             "<Control-Home>": lambda v: v.ir_pagina(0),
             "<Control-End>": lambda v: v.ir_pagina(v.doc.page_count - 1),
             "<Control-f>": lambda v: v.abrir_busqueda(),
-            "<Control-l>": lambda v: v.toggle_lista(),
-            "<Control-L>": lambda v: v.toggle_lista(),
+            "<Control-l>": lambda v: v.lista_con_teclado(),
+            "<Control-L>": lambda v: v.lista_con_teclado(),
             # Con Bloq Mayus activado Tk ve la letra en mayuscula: sin estas,
             # Ctrl+Z, Ctrl+C, etc. no hacian nada. (Ctrl+Shift+Z sigue siendo
             # rehacer: es una combinacion mas especifica y gana.)
@@ -4366,6 +4449,8 @@ class App(tk.Tk):
                         return
         except Exception as err:
             errores.anotar("No se pudo abrir %s" % os.path.basename(ruta), err)
+            if isinstance(err, (RuntimeError, pymupdf.mupdf.FzErrorBase)):
+                err = t("app_pdf_danado")       # antes: "Failed to open file... as type pdf"
             messagebox.showerror(t("app_no_abrir_titulo"),
                                  t("app_no_abrir_cuerpo") % (os.path.basename(ruta), err),
                                  parent=self)
@@ -4391,6 +4476,12 @@ class App(tk.Tk):
             visor.zoom_pagina()
         if pno and pno == visor.pno:
             visor.pie.config(text=t("pie_retomado") % (pno + 1))
+        # Abrir el original despues de haber guardado: se vuelve a la pagina
+        # donde se estaba, pero sin ninguna marca, y parece que se perdieron.
+        if visor.ruta_guardado is None and not visor.cuenta_marcas():
+            copia = devolucion_de(visor.ruta)
+            if copia:
+                visor.avisar_copia(copia)      # suma la pagina, si se retomo
 
     def _ofrecer_borrador(self, visor):
         """Marcas que quedaron sin guardar por un corte: se ofrece recuperarlas."""
@@ -4460,8 +4551,8 @@ class App(tk.Tk):
         if v is None or v._editor is not None:
             return              # mientras se escribe una nota, las letras son letras
         try:
-            if isinstance(self.focus_get(), (tk.Entry, tk.Text)):
-                return          # idem si el foco esta en el numero de pagina
+            if isinstance(self.focus_get(), (tk.Entry, tk.Text)) or self.focus_get() is v.arbol:
+                return          # idem en el numero de pagina o eligiendo en la lista
         except Exception:
             pass
         k = e.keysym.lower()
@@ -4493,6 +4584,9 @@ class App(tk.Tk):
             v.set_modo(letras[k])
         elif k in ("return", "kp_enter"):
             # Enter con una nota elegida: editarla (como Figma o tldraw).
+            if v.modo == "texto":
+                v.nota_sin_mouse()
+                return "break"      # sin esto, el Enter entra en la nota
             v._editar_nota_seleccionada()
         elif k in ("delete", "backspace"):
             v._borrar_seleccion()
