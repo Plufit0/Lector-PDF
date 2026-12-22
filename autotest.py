@@ -1299,6 +1299,17 @@ def main():
     ventana = ayuda.Ventana(app)
     app.update()
     check(len(ventana.pestanas.tabs()) == 2, "la ayuda tiene dos pestanas: pasos y atajos")
+    ventana.pestanas.select(1)
+    esperar(app, 0.3)
+    pendientes, cortados = [ventana], []
+    while pendientes:
+        w = pendientes.pop()
+        pendientes += w.winfo_children()
+        if w.winfo_class() == "Label" and w.winfo_ismapped() \
+                and w.winfo_width() < w.winfo_reqwidth():
+            cortados.append(w.cget("text")[:40])
+    check(not cortados, "ningun texto de la ayuda se corta, con cualquier escala de Windows",
+          " | ".join(cortados))
     ventana.destroy()
     texto_ayuda = ayuda.como_texto("es")
     check("escritorio" not in texto_ayuda.lower() and "descargas" not in texto_ayuda.lower(),

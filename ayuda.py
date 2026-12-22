@@ -375,7 +375,7 @@ class Ventana(tk.Toplevel):
 
             def acomodar(e, hechas=filas_hechas):
                 # El texto usa lo que dejan las teclas mas anchas de la columna.
-                teclas_max = max(max(f.winfo_reqwidth() for f, _t in hechas), 170)
+                teclas_max = max(max(f.winfo_reqwidth() for f, _t in hechas), px(170))
                 for _f, texto in hechas:
                     texto.config(wraplength=max(120, e.width - teclas_max - 16))
             col.bind("<Configure>", acomodar)
