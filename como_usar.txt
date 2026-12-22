@@ -19,10 +19,11 @@ Cómo se usa
 4. Señalá la frase exacta. Arrastrá sobre el texto del PDF y tocá “Comentar
    esta frase”: la nota que escribas queda atada a esa frase, y la IA sabe a
    qué te referís.
-5. Guardá y mandalo. Guardar (Ctrl+S) crea una copia del PDF con tus marcas;
-   el original no se toca. Subí esa copia a cualquier chat de IA, sin
-   explicarle nada: la primera hoja le dice cómo leer tus marcas. “Copiar
-   archivo” la deja lista para pegar en el chat con Ctrl+V.
+5. Guardá y mandalo. Para repasar todo antes, tocá “Mis marcas”. Guardar
+   (Ctrl+S) crea una copia del PDF con tus marcas; el original no se toca.
+   Subí esa copia a cualquier chat de IA, sin explicarle nada: la primera hoja
+   le dice cómo leer tus marcas. “Copiar archivo” la deja lista para pegar en
+   el chat con Ctrl+V.
 
 Pasá el mouse sobre cualquier botón para ver qué hace y su atajo.
 
@@ -69,7 +70,10 @@ VER Y MOVERSE
   Ctrl++ / Ctrl+−            Acercar y alejar
   Av Pág / Re Pág            Página siguiente y anterior
   Ctrl+Inicio / Ctrl+Fin     Primera y última página
-  Ctrl+F                     Buscar (Enter o F3: el siguiente)
+  Ctrl+F                     Buscar, también en hojas escaneadas (Enter o F3:
+                             el siguiente)
+  Ctrl+L                     Mis marcas: la lista de todo lo marcado; clic
+                             para ir
 
 ARCHIVO
   Ctrl+O                     Abrir un PDF de cualquier carpeta

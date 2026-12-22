@@ -151,7 +151,7 @@ TEXTOS = {
     "bib_abrir": {"es": "Abrir", "en": "Open"},
 
     # ------------------------------------------------------- visor: barra ----
-    "v_carpeta": {"es": "< Carpeta", "en": "< Folder"},
+    "v_carpeta": {"es": "Carpeta", "en": "Folder"},
     "modo_dibujar": {"es": "Dibujar", "en": "Draw"},
     "modo_texto": {"es": "Texto", "en": "Text"},
     "modo_seleccionar": {"es": "Seleccionar", "en": "Select"},
@@ -162,6 +162,16 @@ TEXTOS = {
     "v_rehacer": {"es": "Rehacer", "en": "Redo"},
     "v_pagina": {"es": "Página", "en": "Page"},
     "v_ancho": {"es": "Ancho", "en": "Width"},
+    "v_lista": {"es": "Mis marcas", "en": "My marks"},
+    "tip_lista": {"es": "Ver todas tus marcas en una lista y saltar a cada una (Ctrl+L)",
+                  "en": "See all your marks in a list and jump to each one (Ctrl+L)"},
+    "tip_lista_cerrar": {"es": "Cerrar la lista (Ctrl+L)", "en": "Close the list (Ctrl+L)"},
+    "lista_titulo": {"es": "Mis marcas (%d)", "en": "My marks (%d)"},
+    "lista_hoja": {"es": "Página %d", "en": "Page %d"},
+    "lista_vacia": {"es": "Todavía no marcaste nada. Lo que dibujes, escribas o resaltes "
+                          "va a aparecer acá.",
+                    "en": "Nothing marked yet. Whatever you draw, write or highlight will "
+                          "show up here."},
     "v_buscar": {"es": "Buscar", "en": "Find"},
     "v_guardar": {"es": "Guardar", "en": "Save"},
 
@@ -211,6 +221,8 @@ TEXTOS = {
     # ------------------------------------------------------ visor: buscar ----
     "buscar_etiqueta": {"es": "Buscar:", "en": "Find:"},
     "buscar_sin_resultados": {"es": "Sin resultados", "en": "No results"},
+    "buscar_leyendo": {"es": "Leyendo hojas escaneadas… (faltan %d)",
+                       "en": "Reading scanned pages… (%d left)"},
     "buscar_n_de_m": {"es": "%d de %d", "en": "%d of %d"},
 
     # ------------------------------------------- visor: ocultar marcas ----
@@ -299,6 +311,9 @@ TEXTOS = {
     "pie_escribiendo": {
         "es": "Escribiendo una nota  —  Esc o clic afuera para confirmar",
         "en": "Writing a note  —  Esc or click outside to confirm"},
+    "pie_leyendo": {"es": "Leyendo el texto de la foto…", "en": "Reading the text in the image…"},
+    "pie_retomado": {"es": "Seguís en la página %d, donde lo dejaste. Ctrl+Inicio: volver al principio.",
+                     "en": "Back on page %d, where you left off. Ctrl+Home: go to the start."},
     "pie_guardando": {"es": "Guardando…", "en": "Saving…"},
     "pie_guardado": {"es": "Guardado en %s.", "en": "Saved to %s."},
     "pie_archivo_copiado": {"es": "Archivo copiado: pegalo en el chat con Ctrl+V.",
@@ -390,8 +405,22 @@ TEXTOS = {
 
     # ------------------------------------------------ anotaciones.py (visible) -
     "pdf_con_contrasena": {
-        "es": "Este PDF está protegido con contraseña y no se puede marcar.\n"
-              "Habría que abrirlo con la clave y guardar una copia sin protección.",
-        "en": "This PDF is password-protected and cannot be marked up.\n"
-              "You would need to open it with the password and save an unprotected copy."},
+        "es": "Este PDF está protegido con contraseña.",
+        "en": "This PDF is password-protected."},
+    "dlg_clave_titulo": {"es": "PDF con contraseña", "en": "Password-protected PDF"},
+    "dlg_clave_cuerpo": {
+        "es": "“%s” pide una contraseña para abrirse.\n\n"
+              "Ojo: la copia con tus marcas se guarda SIN contraseña,\n"
+              "para que la IA pueda leerla.",
+        "en": "“%s” needs a password to open.\n\n"
+              "Note: the copy with your marks is saved WITHOUT a password,\n"
+              "so that the AI can read it."},
+    "dlg_clave_mal": {"es": "Esa contraseña no abre “%s”.\nProbá de nuevo:",
+                      "en": "That password does not open “%s”.\nTry again:"},
+    "dlg_borrador_titulo": {"es": "Marcas sin guardar", "en": "Unsaved marks"},
+    "dlg_borrador_cuerpo": {
+        "es": "La última vez el programa se cerró sin guardar.\n"
+              "Quedó una copia con %d marca(s) de este PDF.\n\n¿Recuperarla? Si elegís No, se descarta.",
+        "en": "Last time the program closed without saving.\n"
+              "There is a copy with %d mark(s) for this PDF.\n\nRecover it? If you choose No, it is discarded."},
 }

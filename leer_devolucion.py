@@ -150,6 +150,7 @@ def figuras_en(pagina, rect):
     try:
         for info in pagina.get_images(full=True):
             for r in pagina.get_image_rects(info[0]):
+                r = (r * pagina.rotation_matrix).normalize()     # como se ve la hoja
                 if (r & rect).get_area() > 0.15 * min(r.get_area() or 1, rect.get_area() or 1):
                     return "una imagen o figura de la pagina (%.0f x %.0f pt)" % (r.width, r.height)
     except Exception:
@@ -203,7 +204,7 @@ def informe(ruta, solo_marcas=False, png_dir=None):
         print("\n### CANAL 1 — EL DOCUMENTO (texto original, sin las marcas)\n")
         for n in range(limpio.page_count):
             texto = limpio[n].get_text().strip()
-            if not texto:
+            if not texto or ocr.pendiente(limpio[n]):
                 # Hoja escaneada: el texto sale del OCR (ver ocr.py), por
                 # renglon y avisando que es leido de la imagen.
                 ws = sorted(ocr.palabras(limpio[n]), key=lambda w: (w[5], w[6], w[7]))

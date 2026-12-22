@@ -29,6 +29,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import idiomas
+from estilo import Boton, px
 
 # El nombre del programa es marca: no se traduce.
 TITULO = "Lector PDF"
@@ -57,8 +58,8 @@ PASOS = {
          "Arrastrá sobre el texto del PDF y tocá “Comentar esta frase”: la nota "
          "que escribas queda atada a esa frase, y la IA sabe a qué te referís."),
         ("Guardá y mandalo",
-         "Guardar (Ctrl+S) crea una copia del PDF con tus marcas; el original no se "
-         "toca. Subí esa copia a cualquier chat de IA, sin explicarle nada: la primera "
+         "Para repasar todo antes, tocá “Mis marcas”. Guardar (Ctrl+S) crea una copia "
+         "del PDF con tus marcas; el original no se toca. Subí esa copia a cualquier chat de IA, sin explicarle nada: la primera "
          "hoja le dice cómo leer tus marcas. “Copiar archivo” la deja lista para pegar "
          "en el chat con Ctrl+V."),
     ],
@@ -79,8 +80,8 @@ PASOS = {
          "Drag over the PDF text and press “Comment on this sentence”: the note "
          "you write is tied to that sentence, and the AI knows what you mean."),
         ("Save and send it",
-         "Save (Ctrl+S) creates a copy of the PDF with your marks; the original is "
-         "never touched. Upload that copy to any AI chat, with no explanation: its "
+         "To go over everything first, press “My marks”. Save (Ctrl+S) creates a copy of "
+         "the PDF with your marks; the original is never touched. Upload that copy to any AI chat, with no explanation: its "
          "first page tells it how to read your marks. “Copy file” gets it ready to "
          "paste in the chat with Ctrl+V."),
     ],
@@ -122,7 +123,8 @@ _ES = [
         ([["Ctrl", "+"], ["Ctrl", "−"]], "Acercar y alejar"),
         ([["Av Pág"], ["Re Pág"]], "Página siguiente y anterior"),
         ([["Ctrl", "Inicio"], ["Ctrl", "Fin"]], "Primera y última página"),
-        ([["Ctrl", "F"]], "Buscar (Enter o F3: el siguiente)"),
+        ([["Ctrl", "F"]], "Buscar, también en hojas escaneadas (Enter o F3: el siguiente)"),
+        ([["Ctrl", "L"]], "Mis marcas: la lista de todo lo marcado; clic para ir"),
     ]),
     ("Archivo", [
         ([["Ctrl", "O"]], "Abrir un PDF de cualquier carpeta"),
@@ -167,7 +169,8 @@ _EN = [
         ([["Ctrl", "+"], ["Ctrl", "−"]], "Zoom in and out"),
         ([["PgDn"], ["PgUp"]], "Next and previous page"),
         ([["Ctrl", "Home"], ["Ctrl", "End"]], "First and last page"),
-        ([["Ctrl", "F"]], "Find (Enter or F3: the next one)"),
+        ([["Ctrl", "F"]], "Find, scanned pages included (Enter or F3: the next one)"),
+        ([["Ctrl", "L"]], "My marks: the list of everything you marked; click to go"),
     ]),
     ("File", [
         ([["Ctrl", "O"]], "Open a PDF from any folder"),
@@ -273,8 +276,10 @@ class Ventana(tk.Toplevel):
         super().__init__(padre)
         self.idioma = _idioma()
         self.title(_chrome("titulo_ventana", self.idioma))
-        self.geometry("880x640")
-        self.minsize(620, 440)
+        # Que entre entera tambien en una notebook con la letra agrandada.
+        self.geometry("%dx%d" % (min(px(920), self.winfo_screenwidth() - 40),
+                                 min(px(680), self.winfo_screenheight() - 110)))
+        self.minsize(px(620), px(440))
         self.transient(padre)
         self.configure(bg=FONDO)
 
@@ -288,11 +293,11 @@ class Ventana(tk.Toplevel):
         pie = tk.Frame(self, bg="#F3F4F6")
         pie.pack(side="bottom", fill="x")
         if ruta_errores:
-            ttk.Button(pie, text=_chrome("ver_errores", self.idioma),
-                       command=lambda: self._mostrar_errores(ruta_errores)).pack(
-                           side="left", padx=12, pady=10)
-        ttk.Button(pie, text=_chrome("cerrar", self.idioma),
-                   command=self.destroy).pack(side="right", padx=12, pady=10)
+            Boton(pie, _chrome("ver_errores", self.idioma),
+                  lambda: self._mostrar_errores(ruta_errores)).pack(
+                      side="left", padx=12, pady=10)
+        Boton(pie, _chrome("cerrar", self.idioma), self.destroy, clase="suave",
+              padx=px(18)).pack(side="right", padx=12, pady=10)
 
         pestanas = ttk.Notebook(self)
         pestanas.pack(fill="both", expand=True, padx=12, pady=(10, 0))
@@ -355,7 +360,7 @@ class Ventana(tk.Toplevel):
             # Tabla de dos columnas: las teclas a la izquierda, que hacen a la
             # derecha, en el mismo renglon (como la lista de atajos de Google
             # Docs): se busca la accion o la tecla de un vistazo.
-            col.columnconfigure(0, minsize=170)
+            col.columnconfigure(0, minsize=px(170))
             col.columnconfigure(1, weight=1)
             filas_hechas = []
             fila = 0
@@ -370,7 +375,7 @@ class Ventana(tk.Toplevel):
 
             def acomodar(e, hechas=filas_hechas):
                 # El texto usa lo que dejan las teclas mas anchas de la columna.
-                teclas_max = max(max(f.winfo_reqwidth() for f, _t in hechas), 170)
+                teclas_max = max(max(f.winfo_reqwidth() for f, _t in hechas), px(170))
                 for _f, texto in hechas:
                     texto.config(wraplength=max(120, e.width - teclas_max - 16))
             col.bind("<Configure>", acomodar)
@@ -406,10 +411,11 @@ class Ventana(tk.Toplevel):
         caja.pack(fill="both", expand=True)
         if os.path.exists(ruta):
             try:
-                caja.insert("1.0", open(ruta, encoding="utf-8").read())
+                with open(ruta, encoding="utf-8") as f:
+                    caja.insert("1.0", f.read())
             except Exception as err:
                 caja.insert("1.0", _chrome("no_leer_registro", self.idioma) % err)
         else:
             caja.insert("1.0", _chrome("sin_errores", self.idioma) % ruta)
         caja.config(state="disabled")
-        ttk.Button(v, text=_chrome("cerrar", self.idioma), command=v.destroy).pack(pady=8)
+        Boton(v, _chrome("cerrar", self.idioma), v.destroy, clase="suave").pack(pady=8)
