@@ -4,7 +4,7 @@ name: Windows
 
 on:
   push:
-    branches: [claude/sharp-bardeen-90h2kw, claude/adoring-davinci-9cu2pc]
+    branches: [claude/sharp-bardeen-90h2kw, claude/adoring-davinci-9cu2pc, claude/lector-critica-3]
 
 permissions:
   contents: read
@@ -66,7 +66,7 @@ jobs:
         escala: [100, 150]
         version:
           - {nombre: main, commit: 73da79c4268b23ef575a3821dc4b6a8714f417e1}
-          - {nombre: rama anterior, commit: c1bfc0ba187da82c31d7c01cae81d698c487efb5}
+          - {nombre: rama anterior, commit: 8b97913c9636605dd6101498f216c182a6bd40bf}
           - {nombre: esta version, commit: ""}
     steps:
       - uses: actions/checkout@v5

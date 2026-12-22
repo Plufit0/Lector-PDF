@@ -216,7 +216,7 @@ TROZO = (1200, 800)
 # Casi siempre llega antes: sin esta espera, cada cambio de hoja parpadearia.
 ESPERA_HOJA = 0.07
 # Pixeles de hojas ya vistas que se guardan, para volver sin dibujarlas de nuevo.
-MAX_GUARDADO = 36e6
+MAX_GUARDADO = 22e6
 # Cursor de cada herramienta. Un solo lugar: antes estaba copiado en cuatro
 # metodos y era facil que uno quedara distinto.
 CURSORES = {"dibujar": "pencil", "texto": "xterm", "seleccionar": "arrow",

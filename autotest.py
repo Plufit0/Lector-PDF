@@ -367,6 +367,34 @@ def probar_raros(app, tmp):
           "un PDF cortado se explica en castellano", dijo[:200])
 
 
+def probar_memoria(tmp):
+    """Las fotos abiertas de una hoja que ya no se mira no se quedan en memoria."""
+    import io
+    from PIL import Image
+    import ayudante
+    print("\n== 28. Memoria con fotos grandes ==")
+    b = io.BytesIO()
+    Image.new("RGB", (3000, 3000), (200, 120, 40)).save(b, "JPEG")
+    ruta = os.path.join(tmp, "fotos grandes.pdf")
+    d = pymupdf.open()
+    for _ in range(2):
+        d.new_page().insert_image(pymupdf.Rect(0, 0, 500, 500), stream=b.getvalue())
+    d.new_page().insert_text((72, 72), "solo texto")
+    d.save(ruta)
+    d.close()
+    sueltas, soltar = [], ayudante._soltar_fotos
+    ayudante._soltar_fotos = lambda: (sueltas.append(1), soltar())
+    obrero, cual = ayudante.Obrero(), (1, ruta, None)
+    cuenta = []
+    for pno in (0, 0, 1, 2, 2):
+        obrero.trozo(cual, pno, 1.0, (0, 0, 400, 400))
+        cuenta.append(len(sueltas))
+    ayudante._soltar_fotos = soltar
+    obrero.cerrar()
+    check(cuenta == [0, 0, 1, 2, 2], "al pasar de hoja se sueltan las fotos de la anterior, y solo ahi",
+          str(cuenta))
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="autotest_lector_")
     origen = os.path.join(tmp, "manual.pdf")
@@ -2300,6 +2328,7 @@ def main():
     probar_trabas(app, tmp)
     probar_guia()
     probar_raros(app, tmp)
+    probar_memoria(tmp)
 
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.

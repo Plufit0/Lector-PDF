@@ -52,6 +52,21 @@ class Fallo(Exception):
 
 # -------------------------------------------------------- el trabajo en si ----
 
+FOTOS_GRANDES = 8e6     # pixeles: a partir de ahi vale la pena soltarlas
+
+
+def _soltar_fotos():
+    """PyMuPDF se guarda hasta 256 MB de fotos ya abiertas."""
+    import pymupdf
+    pymupdf.TOOLS.store_shrink(100)
+
+
+def _fotos_grandes(doc, pno):
+    try:
+        return sum(i[2] * i[3] for i in doc[pno].get_images()) > FOTOS_GRANDES
+    except Exception:
+        return False
+
 class Obrero:
     """Lo que sabe hacer el ayudante. No sabe nada de procesos: la ventana usa
     esta misma clase cuando no hay ayudante (decisión 4)."""
@@ -62,6 +77,7 @@ class Obrero:
         self.doc = None
         self._cual = None
         self._listas = {}
+        self._con_fotos = None      # la ultima hoja dibujada que tenia fotos grandes
 
     def cerrar(self):
         self._listas.clear()
@@ -88,6 +104,11 @@ class Obrero:
     def trozo(self, cual, pno, zoom, caja):
         """Un pedazo de la hoja: ((x, y, ancho, alto), píxeles RGB)."""
         self.abrir(cual)
+        if self._con_fotos is not None and self._con_fotos != pno:
+            _soltar_fotos()         # las de la hoja que ya no se dibuja
+            self._con_fotos = None
+        if self._con_fotos is None and _fotos_grandes(self.doc, pno):
+            self._con_fotos = pno
         return dibujar_trozo(self.doc, self._listas, pno, zoom, caja, self.MAX_LISTAS)
 
     def palabras(self, cual, pno, leer):
@@ -95,7 +116,9 @@ class Obrero:
         import ocr
         pagina = self.abrir(cual)[pno]
         if leer:
-            return [tuple(w) for w in ocr.palabras(pagina)]
+            salida = [tuple(w) for w in ocr.palabras(pagina)]
+            _soltar_fotos()
+            return salida
         sabidas = ocr.sabidas(pagina)
         return None if sabidas is None else [tuple(w) for w in sabidas]
 
