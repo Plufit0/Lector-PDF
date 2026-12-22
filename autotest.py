@@ -395,6 +395,49 @@ def probar_memoria(tmp):
           str(cuenta))
 
 
+def probar_teclado(app, tmp):
+    """Sin mouse: poner una nota, moverla y recorrer la lista."""
+    print("\n== 29. Sin mouse ==")
+    ruta = os.path.join(tmp, "sin mouse.pdf")
+    pdf_de_prueba(ruta)
+    app.abrir_pdf(ruta)
+    v = app.visor
+    esperar(app, 0.3)
+
+    def tecla(w, seq):
+        w.focus_force()
+        app.update()
+        w.event_generate(seq, when="now")
+        esperar(app, 0.15)
+
+    tecla(v.canvas, "<KeyPress-t>")
+    tecla(v.canvas, "<Return>")
+    check(v._editor is not None, "T y Enter abren una nota")
+    if v._editor is None:
+        return
+    v._editor.insert("1.0", "por teclado")
+    tecla(v._editor, "<Escape>")
+    check(v.cuenta_marcas() == 1 and v.marcas[0][0]["texto"] == "por teclado"
+          and v.seleccion == [0], "queda puesta y elegida", str((v.marcas, v.seleccion)))
+    x = v.marcas[0][0]["x"]
+    tecla(v.canvas, "<Right>")
+    check(v.marcas[0][0]["x"] > x, "las flechas la mueven")
+    v._limpiar_seleccion()
+    v.ir_pagina(1)
+    v._agregar({"tipo": "texto", "x": 50.0, "y": 50.0, "color": (0, 0, 0), "texto": "en la dos"})
+    v.ir_pagina(0)
+    tecla(v.canvas, "<Control-l>")
+    check(v.ver_lista and app.focus_get() is v.arbol, "Ctrl+L deja el teclado en la lista")
+    tecla(v.arbol, "<Down>")
+    tecla(v.arbol, "<Down>")
+    tecla(v.arbol, "<Return>")
+    check(v.pno == 1 and v.seleccion == [0] and app.focus_get() is v.canvas,
+          "con flechas y Enter se llega a la marca", str((v.pno, v.seleccion)))
+    tecla(v.canvas, "<Control-l>")
+    v.firma_guardada = v._firma()
+    app.mostrar_biblioteca()
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="autotest_lector_")
     origen = os.path.join(tmp, "manual.pdf")
@@ -2329,6 +2372,7 @@ def main():
     probar_guia()
     probar_raros(app, tmp)
     probar_memoria(tmp)
+    probar_teclado(app, tmp)
 
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.

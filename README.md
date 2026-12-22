@@ -57,7 +57,8 @@ y listo: no hace falta copiar ningún mensaje aparte.
 | Zoom hacia el mouse | `Ctrl` + rueda |
 | Hoja entera / tamaño real / ancho | `Ctrl+0` / `Ctrl+1` / `Ctrl+2` |
 | Buscar | `Ctrl+F`, `Enter` o `F3` para el siguiente |
-| Mis marcas (la lista) | `Ctrl+L` |
+| Mis marcas (la lista; flechas y `Enter` para ir) | `Ctrl+L` |
+| Nota sin mouse, en el medio de la hoja | `T` y `Enter` |
 | Deshacer / Rehacer | `Ctrl+Z` / `Ctrl+Y` |
 | Copiar / cortar / pegar marcas | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
 | Elegir todas las marcas | `Ctrl+A` |
@@ -203,7 +204,8 @@ chat and that's it: no separate message to copy.
 | Zoom toward the mouse | `Ctrl` + wheel |
 | Whole page / actual size / width | `Ctrl+0` / `Ctrl+1` / `Ctrl+2` |
 | Find | `Ctrl+F`, `Enter` or `F3` for the next one |
-| My marks (the list) | `Ctrl+L` |
+| My marks (the list; arrows and `Enter` to go) | `Ctrl+L` |
+| Note without a mouse, in the middle of the page | `T` then `Enter` |
 | Undo / Redo | `Ctrl+Z` / `Ctrl+Y` |
 | Copy / cut / paste marks | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |
 | Select all marks | `Ctrl+A` |

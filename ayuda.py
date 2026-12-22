@@ -103,6 +103,7 @@ _ES = [
         ([["Shift", "clic"], ["Ctrl", "clic"]], "Sumar o sacar una marca de la selección"),
         ([["Ctrl", "A"]], "Elegir todas las marcas de la página"),
         ([["Doble clic"], ["Enter"]], "Editar la nota elegida"),
+        ([["T", "Enter"]], "Sin mouse: nota en el medio de la hoja (las flechas la mueven)"),
         ([["Flechas"]], "Mover lo elegido (con Shift, de a 10)"),
         ([["Supr"]], "Borrar lo elegido"),
         ([["Ctrl", "C"]], "Copiar las marcas elegidas (o el texto del PDF elegido)"),
@@ -124,7 +125,7 @@ _ES = [
         ([["Av Pág"], ["Re Pág"]], "Página siguiente y anterior"),
         ([["Ctrl", "Inicio"], ["Ctrl", "Fin"]], "Primera y última página"),
         ([["Ctrl", "F"]], "Buscar, también en hojas escaneadas (Enter o F3: el siguiente)"),
-        ([["Ctrl", "L"]], "Mis marcas: la lista de todo lo marcado; clic para ir"),
+        ([["Ctrl", "L"]], "Mis marcas: la lista de todo lo marcado; clic, o flechas y Enter, para ir"),
     ]),
     ("Archivo", [
         ([["Ctrl", "O"]], "Abrir un PDF de cualquier carpeta"),
@@ -149,6 +150,7 @@ _EN = [
         ([["Shift", "click"], ["Ctrl", "click"]], "Add or remove a mark from the selection"),
         ([["Ctrl", "A"]], "Select all the marks on the page"),
         ([["Double-click"], ["Enter"]], "Edit the selected note"),
+        ([["T", "Enter"]], "No mouse: note in the middle of the page (arrows move it)"),
         ([["Arrows"]], "Move what is selected (with Shift, by 10)"),
         ([["Del"]], "Delete what is selected"),
         ([["Ctrl", "C"]], "Copy the selected marks (or the selected PDF text)"),
@@ -170,7 +172,7 @@ _EN = [
         ([["PgDn"], ["PgUp"]], "Next and previous page"),
         ([["Ctrl", "Home"], ["Ctrl", "End"]], "First and last page"),
         ([["Ctrl", "F"]], "Find, scanned pages included (Enter or F3: the next one)"),
-        ([["Ctrl", "L"]], "My marks: the list of everything you marked; click to go"),
+        ([["Ctrl", "L"]], "My marks: the list of everything you marked; click, or arrows and Enter, to go"),
     ]),
     ("File", [
         ([["Ctrl", "O"]], "Open a PDF from any folder"),
