@@ -37,6 +37,8 @@ import threading
 import time
 from multiprocessing import connection
 
+import idiomas
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
 VARIABLE = "LECTORPDF_AYUDANTE"     # por donde se le pasa a que conectarse
 ARGUMENTO = "--ayudante"            # en el .exe: es el mismo programa, sin ventana
@@ -111,7 +113,6 @@ class Obrero:
         """Devuelve la lista de marcas que no se pudieron escribir (vacía = todo
         bien). Cualquier otro problema sale como error."""
         import anotaciones
-        import idiomas
         idiomas.set_idioma(idioma, persistir=False)
         self.cerrar()
         try:
@@ -321,7 +322,7 @@ class Ayudante:
             self._trabajar_aca()
         for al in pendientes.values():
             if al is not None:
-                al(False, "se interrumpió el trabajo; probá de nuevo", None)
+                al(False, idiomas.t("ayudante_caido"), None)
 
     def _vigilar(self):
         """Un ayudante que nunca llegó a conectarse no manda aviso de caída."""

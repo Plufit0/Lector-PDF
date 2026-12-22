@@ -316,6 +316,8 @@ TEXTOS = {
     "pie_leyendo": {"es": "Leyendo el texto de la foto…", "en": "Reading the text in the image…"},
     "pie_retomado": {"es": "Seguís en la página %d, donde lo dejaste. Ctrl+Inicio: volver al principio.",
                      "en": "Back on page %d, where you left off. Ctrl+Home: go to the start."},
+    "ayudante_caido": {"es": "Se interrumpió el trabajo. Probá de nuevo.",
+                       "en": "The work was interrupted. Please try again."},
     "pie_cargando": {"es": "Cargando la hoja…", "en": "Loading the page…"},
     "pie_guardando": {"es": "Guardando…", "en": "Saving…"},
     "pie_guardado": {"es": "Guardado en %s.", "en": "Saved to %s."},
