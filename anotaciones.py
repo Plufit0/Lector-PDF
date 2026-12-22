@@ -480,7 +480,7 @@ def _poner_ancla(doc, pagina, matriz, marca):
     doc.xref_set_key(annot.xref, "NM", "(%s%s)" % (marca["nombre"], SUFIJO_ANCLA))
 
 
-def _nombres_unicos(marcas):
+def poner_nombres(marcas):
     """Le da a cada marca un nombre propio y sin repetir, y lo deja puesto.
 
     Dos marcas con el mismo nombre se confundian al reabrir (la frase de una
@@ -544,7 +544,7 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
     # que ya estaba guardada queda como estaba.
     salida = ruta_destino + ".tmp-lector"
     fallos = []   # marcas que no se pudieron escribir; se avisan, no se ocultan
-    _nombres_unicos(marcas)
+    poner_nombres(marcas)
 
     doc = _abrir(ruta_origen, clave)
     try:

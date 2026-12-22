@@ -146,6 +146,17 @@ def pendiente(pagina):
     return not (clave and clave in _cache) and _necesita_ocr(pagina, _propias(pagina))
 
 
+def sabidas(pagina):
+    """Las palabras de la hoja si se saben sin leer la foto; si no, None. Es
+    pendiente() y palabras() en una sola pasada: al buscar en 300 hojas, sacar el
+    texto dos veces de cada una era la mitad de la espera."""
+    clave = _clave(pagina)
+    if clave and clave in _cache:
+        return _cache[clave]
+    propias = _propias(pagina)
+    return None if _necesita_ocr(pagina, propias) else propias
+
+
 def palabras(pagina):
     """Las palabras de la hoja como las da get_text("words"), con OCR si hace
     falta y siempre en las coordenadas que se ven."""
@@ -174,6 +185,8 @@ def palabras(pagina):
 
 def sin_tildes(texto):
     """Para comparar: minúsculas, sin tildes y con espacios simples."""
+    if texto and texto.isascii():       # casi todas las palabras: no hay tildes que sacar
+        return " ".join(texto.split()).casefold()
     plano = unicodedata.normalize("NFKD", (texto or "").replace("\u200b", ""))
     return re.sub(r"\s+", " ", "".join(
         c for c in plano if not unicodedata.combining(c))).casefold().strip()

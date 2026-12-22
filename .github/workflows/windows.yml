@@ -4,7 +4,7 @@ name: Windows
 
 on:
   push:
-    branches: [claude/sharp-bardeen-90h2kw]
+    branches: [claude/sharp-bardeen-90h2kw, claude/adoring-davinci-9cu2pc]
 
 permissions:
   contents: read
@@ -53,6 +53,67 @@ jobs:
         with:
           name: capturas-${{ matrix.escala }}
           path: salida
+
+  # Cuanto queda dura la ventana en cada accion, en esta version y en las de antes
+  # (medir_trabas.py). Informa; la que falla si vuelve la traba es autotest.py.
+  trabas:
+    name: Trabas, ${{ matrix.version.nombre }} al ${{ matrix.escala }}%
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        escala: [100, 150]
+        version:
+          - {nombre: main, commit: 73da79c4268b23ef575a3821dc4b6a8714f417e1}
+          - {nombre: rama anterior, commit: c1bfc0ba187da82c31d7c01cae81d698c487efb5}
+          - {nombre: esta version, commit: ""}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --disable-pip-version-check pymupdf pillow
+      - run: python .github/prueba_windows.py escala ${{ matrix.escala }}
+      - name: Medir
+        shell: bash
+        run: |
+          programa=.
+          if [ -n "${{ matrix.version.commit }}" ]; then
+            git worktree add ../vieja ${{ matrix.version.commit }}
+            programa=../vieja
+          fi
+          mkdir -p salida
+          python .github/medir_trabas.py pdfs ../pdfs
+          python .github/medir_trabas.py medir $programa ../pdfs "salida/${{ matrix.version.nombre }}.json"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: trabas-${{ matrix.escala }}-${{ matrix.version.nombre }}
+          path: salida
+
+  tabla:
+    name: Tabla de trabas
+    needs: trabas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: trabas-*
+          path: t
+      - shell: bash
+        run: |
+          for e in 100 150; do
+            echo "### Escala al $e%"
+            python3 .github/medir_trabas.py tabla "t/trabas-$e-main/main.json" \
+              "t/trabas-$e-rama anterior/rama anterior.json" "t/trabas-$e-esta version/esta version.json"
+          done | tee -a "$GITHUB_STEP_SUMMARY"
 
   instalar:
     name: instalar.ps1

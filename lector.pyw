@@ -63,12 +63,27 @@ DECISIONES DE DISENO (leer antes de cambiar nada):
 
 11. EN UNA HOJA ESCANEADA, LEER EL TEXTO TARDA. Solo se hace cuando hace falta
    (elegir texto, buscar, guardar), avisando abajo. Nunca por pasar el mouse.
+
+12. LA VENTANA NO ESPERA (dic-2026). Dibujar la hoja, leer una foto, buscar y
+   guardar los hace otro proceso (ver ayudante.py); la ventana pide, sigue
+   atendiendo y muestra lo que va llegando. Antes lo hacia ella: diez tirones de
+   Ctrl+rueda en un plano la dejaban dura 40 segundos. Lo que se agregue y pueda
+   tardar mas de un parpadeo va por ahi (.github/medir_trabas.py lo mide).
 """
 
 import os
-import re
 import sys
+
+# En el .exe, el ayudante es este mismo programa sin ventana (ver ayudante.py).
+if __name__ == "__main__" and sys.argv[1:] == ["--ayudante"]:
+    import ayudante
+    ayudante.trabajar()
+    sys.exit()
+
+import re
 import subprocess
+import threading
+import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from tkinter import font as tkfont
@@ -92,6 +107,7 @@ try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import anotaciones as A
     import ocr
+    import ayudante
     import errores
     import ayuda
     import memoria
@@ -193,6 +209,14 @@ ANCHO_PANEL = 258
 # esto la hoja queda pegada al borde y cuesta ver donde empieza y termina; un
 # poco de colchon la despega y se lee mas comoda.
 CUSHION_HOJA = 26
+# La hoja se pide y se muestra en pedazos: lo que se esta mirando llega primero y
+# ninguno frena la ventana.
+TROZO = (1200, 800)
+# Cuanto se espera a que la hoja llegue lista antes de mostrar algo provisorio.
+# Casi siempre llega antes: sin esta espera, cada cambio de hoja parpadearia.
+ESPERA_HOJA = 0.07
+# Pixeles de hojas ya vistas que se guardan, para volver sin dibujarlas de nuevo.
+MAX_GUARDADO = 36e6
 # Cursor de cada herramienta. Un solo lugar: antes estaba copiado en cuatro
 # metodos y era facil que uno quedara distinto.
 CURSORES = {"dibujar": "pencil", "texto": "xterm", "seleccionar": "arrow",
@@ -236,6 +260,64 @@ def tamano_legible(bytes_):
         if bytes_ < 1024 or unidad == "GB":
             return ("%.0f %s" % (bytes_, unidad)) if unidad == "B" else ("%.1f %s" % (bytes_, unidad))
         bytes_ /= 1024.0
+
+
+class Hoja:
+    """Una hoja dibujada a un zoom: los pedazos que ya llegaron del ayudante."""
+
+    def __init__(self, clave, tam, zoom):
+        self.clave, self.tam, self.zoom = clave, tam, zoom
+        self.cajas = {}             # (fila, columna) -> (x0, y0, x1, y1) en pixeles
+        self.trozos = {}            # (fila, columna) -> imagen
+        ancho, alto = tam
+        # Un resto finito al final se suma al anterior: no vale un pedido aparte.
+        columnas, filas = (max(1, int(round(t / float(paso)))) for t, paso in zip(tam, TROZO))
+        for f in range(filas):
+            for c in range(columnas):
+                self.cajas[f, c] = (ancho * c // columnas, alto * f // filas,
+                                    ancho * (c + 1) // columnas, alto * (f + 1) // filas)
+
+    def completa(self):
+        return len(self.trozos) == len(self.cajas)
+
+    def cerca_de(self, area):
+        """Los pedazos en orden: primero los que se ven en 'area', despues los
+        demas, del mas cercano al mas lejano."""
+        def lejos(k):
+            x0, y0, x1, y1 = self.cajas[k]
+            return (max(0, x0 - area[2], area[0] - x1) + max(0, y0 - area[3], area[1] - y1), k)
+        return sorted(self.cajas, key=lejos)
+
+    def visibles(self, area):
+        return [k for k, (x0, y0, x1, y1) in self.cajas.items()
+                if x0 < area[2] and x1 > area[0] and y0 < area[3] and y1 > area[1]]
+
+    def recorte(self, caja):
+        """Esa parte de la hoja como imagen; en blanco lo que todavia no llego."""
+        x0, y0, x1, y1 = caja
+        img = Image.new("RGB", (max(1, x1 - x0), max(1, y1 - y0)), "white")
+        for k in self.visibles(caja):
+            if k in self.trozos:
+                tx, ty, _, _ = self.cajas[k]
+                img.paste(self.trozos[k], (tx - x0, ty - y0))
+        return img
+
+
+def pintar_resaltados(img, resaltados, zoom, corrido=(0, 0)):
+    """Los resaltados se pintan DENTRO de la imagen, multiplicando el color (como
+    un resaltador de verdad y como los dibuja Acrobat): el canvas de Tk no tiene
+    transparencia, y un rectangulo encima taparia el texto."""
+    for color, rects in resaltados:
+        tinta = tuple(int(round(255 * c)) for c in mezclar(color, 0.85))
+        for r in rects:
+            x0, y0, x1, y1 = (int(round(v * zoom)) for v in r)
+            caja = (max(0, x0 - corrido[0]), max(0, y0 - corrido[1]),
+                    min(img.width, x1 - corrido[0]), min(img.height, y1 - corrido[1]))
+            if caja[2] <= caja[0] or caja[3] <= caja[1]:
+                continue
+            trozo = img.crop(caja)
+            img.paste(ImageChops.multiply(trozo, Image.new("RGB", trozo.size, tinta)), caja)
+    return img
 
 
 def _cerca_del_trazo(px, py, trazos, margen):
@@ -360,6 +442,7 @@ class Biblioteca(ttk.Frame):
         self.carpeta = CARPETA_INICIAL
         self.archivos = []              # rutas, en el orden en que se ven
         self._entradas = []             # (ruta, nombre, fecha, tamano) de la carpeta
+        self._lectura = 0               # cual de las lecturas de carpeta vale
         self._orden = ("fecha", True)   # columna y si va de mayor a menor
         self._construir()
         self.refrescar()
@@ -464,23 +547,44 @@ class Biblioteca(ttk.Frame):
         # ahi se muestra la ruta entera (antes decia "PDFs en " y nada mas).
         nombre = os.path.basename(self.carpeta.rstrip("\\/")) or self.carpeta
         self.lbl.config(text=t("bib_pdfs_en") % nombre)
-        entradas = []
-        try:
-            with os.scandir(self.carpeta) as it:
-                for e in it:
-                    if e.is_file() and e.name.lower().endswith(".pdf"):
-                        try:
-                            st = e.stat()
-                        except OSError:
-                            continue
-                        entradas.append((e.path, e.name, st.st_mtime, st.st_size))
-        except OSError as err:
-            self._entradas = []
+        # La lee un hilo: una carpeta de red o de Drive puede tardar segundos. Una
+        # comun esta lista enseguida y se muestra en el acto.
+        self._lectura += 1
+        n, res = self._lectura, []
+
+        def leer(carpeta=self.carpeta):
+            entradas = []
+            try:
+                with os.scandir(carpeta) as it:
+                    for e in it:
+                        if e.is_file() and e.name.lower().endswith(".pdf"):
+                            try:
+                                st = e.stat()
+                            except OSError:
+                                continue
+                            entradas.append((e.path, e.name, st.st_mtime, st.st_size))
+                res.append((entradas, None))
+            except OSError as err:
+                res.append(([], err))
+        hilo = threading.Thread(target=leer, daemon=True)
+        hilo.start()
+        hilo.join(0.1)
+
+        def mostrar():
+            if n != self._lectura or not self.winfo_exists():
+                return              # mientras tanto se pidio otra carpeta
+            if not res:
+                self.after(40, mostrar)
+                return
+            self._entradas, err = res[0]
+            self._poblar(seleccionar)
+            if err is not None:
+                self.estado.config(text=t("bib_no_leer_carpeta") % err)
+        if not res:
+            self._entradas = []     # que no se abra algo de la carpeta anterior
             self._poblar()
-            self.estado.config(text=t("bib_no_leer_carpeta") % err)
-            return
-        self._entradas = entradas
-        self._poblar(seleccionar)
+            self.vacio.config(text=t("bib_leyendo"))
+        mostrar()
 
     def _ordenar_por(self, col):
         """Clic en el titulo de una columna: ordena por ella; otro clic, al reves."""
@@ -556,7 +660,7 @@ class Biblioteca(ttk.Frame):
 class Visor(ttk.Frame):
     """Pantalla de lectura y marcado."""
 
-    def __init__(self, app, ruta, clave=None):
+    def __init__(self, app, ruta, clave=None, apertura=None):
         super().__init__(app.contenedor)
         self.app = app
         self.ruta = ruta
@@ -588,8 +692,22 @@ class Visor(ttk.Frame):
         self.ancla_pendiente = None  # frase a la que se va a atar lo proximo
         self.refiriendo = []         # marcas esperando que se elija su referencia
         self.rehacer_pila = []     # lo deshecho, para Ctrl+Y
-        self.tkimg = None
-        self._img_base = None       # la hoja sin resaltados (se reusa al resaltar)
+        # --- la hoja en pantalla (ver render) ---------------------------
+        self._apertura = apertura or app.nueva_apertura()   # distingue cada vez que se abre un PDF
+        self._hojas = {}            # clave -> Hoja, de la menos a la mas reciente
+        self._hoja = None           # la que se ve
+        self._fotos = {}            # pedazo -> (resaltados que lleva, imagen de Tk)
+        self._provisoria = None     # lo que se muestra hasta que llega la hoja
+        self._pedidos = {}          # (clave, pedazo) -> numero de pedido
+        self._lugar = None          # hoja y posicion con que se armo el lienzo
+        self._cargando = False      # la hoja tarda: se avisa abajo
+        self._aviso_carga = None
+        self._anterior = None       # la que se veia antes, para estirarla mientras tanto
+        self._resaltados = ()
+        self._previa = None         # cuando preparar las hojas vecinas
+        self._ultimo_dibujo = 0.0
+        self._llego_algo = False
+        self._viene_rapido = True   # la ultima hoja que se espero, llego a tiempo
         self.historial = []         # para deshacer
         self._trazo = None
         self._tmp = []
@@ -626,15 +744,15 @@ class Visor(ttk.Frame):
         self._ultimo_salto = (0, 0.0)   # (direccion, momento) del ultimo salto con la rueda
         self._region = (0, 0)           # tamano total del area desplazable
         self._clave_imagen = None
-        self._tam_imagen = (0, 0)
         # aciertos: [(pagina, (inicio, fin) de sus palabras)]; faltan: hojas
         # escaneadas que todavia no se leyeron; esperando: hacia donde ir cuando
         # aparezca el primero; ultimo: lo que repite F3 con la barra cerrada.
         self._busqueda = {"q": None, "aciertos": [], "i": -1, "faltan": [],
-                          "esperando": 0, "ultimo": ""}
-        self._cache_palabras = []
-        self._cache_palabras_pno = None
-        self._ocr_pendiente = None      # pagina escaneada que todavia no se leyo
+                          "esperando": 0, "ultimo": "", "buscando": 0, "partes": []}
+        self._palabras = {}             # hoja -> sus palabras, cuando ya se saben
+        self._sin_leer = set()          # hojas escaneadas que todavia no se leyeron
+        self._leyendo = {}              # (hoja, leer la foto) -> (pedido, a quien avisar)
+        self._al_leer = None            # lo que espera el texto de esta hoja
         self._borrador = None           # aviso programado para escribir el borrador
         self.ver_lista = False          # el panel "Mis marcas"
         self.dialogo_guardado = None
@@ -645,11 +763,27 @@ class Visor(ttk.Frame):
         self._construir_widgets()
         self._actualizar_pie()
 
+    def anunciar(self):
+        """Que el que dibuja vaya abriendo el PDF."""
+        self.app.dibujo.pedir("abrir_ya", self._cual())
+        self.app.sondear()
+
+    def _cual(self):
+        """Con que se le nombra este PDF a los ayudantes (ver ayudante.abrir)."""
+        return (self._apertura, self.ruta, self.clave)
+
+    def trabajando(self):
+        """True si falta mostrar algo de lo que se pidio (lo usan las pruebas)."""
+        b = self._busqueda
+        return self.doc is not None and bool(
+            self._falta_ver() or self._al_leer or b["faltan"] or b["buscando"])
+
     def _construir_widgets(self):
         """Arma barra, panel, visor y pie. Aparte del __init__ para poder
         rehacerlos al cambiar de idioma sin cerrar el PDF ni perder las marcas
         (ver retraducir): las etiquetas de Tkinter se crean una sola vez, asi que
         cambiar de idioma es rehacer los widgets con el texto nuevo."""
+        self._lugar = None          # el lienzo es nuevo: no tiene la hoja puesta
         self._armar_barra()
         self._armar_busqueda()
 
@@ -665,7 +799,7 @@ class Visor(ttk.Frame):
         # Barra horizontal: aparece sola cuando la hoja es mas ancha que la
         # ventana (antes solo se podia ir de costado con Shift+rueda).
         self.hsb = ttk.Scrollbar(cuerpo, orient="horizontal", command=self.canvas.xview)
-        self.canvas.configure(yscrollcommand=self.vsb.set, xscrollcommand=self._mover_hsb)
+        self.canvas.configure(yscrollcommand=self._mover_vsb, xscrollcommand=self._mover_hsb)
         self.vsb.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
 
@@ -696,6 +830,14 @@ class Visor(ttk.Frame):
         self.canvas.bind("<B3-Motion>", self._rts_mover)
         self.canvas.bind("<ButtonRelease-3>", self._rts_soltar)
         self.canvas.focus_set()
+
+    def _mover_vsb(self, primero, ultimo):
+        """Al bajar por una hoja que todavia se esta dibujando, primero lo que
+        ahora se ve."""
+        self.vsb.set(primero, ultimo)
+        if self._pedidos and self._lugar and self._falta_ver():
+            hoja = self._hoja
+            self._encargar([(hoja, k) for k in hoja.cerca_de(self._area_visible())])
 
     def _mover_hsb(self, primero, ultimo):
         """La barra horizontal se muestra solo si hace falta."""
@@ -916,8 +1058,10 @@ class Visor(ttk.Frame):
 
     def cerrar_busqueda(self):
         self.barra_busqueda.pack_forget()
-        if self._busqueda["faltan"]:        # no seguir leyendo hojas que ya nadie espera
-            self._busqueda.update(q=None, faltan=[], esperando=0)
+        if self._busqueda["faltan"] or self._busqueda["buscando"]:
+            # no seguir leyendo hojas que ya nadie espera
+            self._olvidar_busqueda()
+            self._busqueda.update(q=None, faltan=[], esperando=0, buscando=0)
         self.canvas.focus_set()
 
     def buscar(self, direccion=1):
@@ -933,37 +1077,74 @@ class Visor(ttk.Frame):
             self.abrir_busqueda()
             return
         if q != b["q"]:
-            aciertos, faltan = [], []
-            for pno in range(self.doc.page_count):
-                if ocr.pendiente(self.doc[pno]):
-                    faltan.append(pno)
-                else:
-                    aciertos += self._aciertos_en(pno, q)
-            # Primero las hojas que siguen a la que se esta mirando.
-            faltan.sort(key=lambda p: (p < self.pno, p))
-            b.update(q=q, ultimo=q, aciertos=aciertos, faltan=faltan, esperando=0)
+            self._olvidar_busqueda()
+            b.update(q=q, ultimo=q, aciertos=[], faltan=[], i=-1, esperando=direccion,
+                     buscando=0, partes=[])
+            # De a pocas hojas por pedido: si se busca otra cosa, lo que falta se
+            # olvida. En un documento corto llega antes de que se note.
+            pedidos = []
+            for desde in range(0, self.doc.page_count, 40):
+                b["buscando"] += 1
+                pedidos.append(self.app.lectura.pedir(
+                    "buscar", self._cual(), q, desde, desde + 40,
+                    al=lambda bien, valor, _p, q=q: self._parte_buscada(q, bien, valor)))
+            b["pedidos"] = pedidos
+            self.app.sondear()
+            if not self.app.lectura.esperar(pedidos[-1], 0.25):
+                self._rotular_busqueda()
+            return
+        if b["aciertos"] and not b["buscando"]:
+            self._ir_a_acierto(direccion)
+        else:
+            b["esperando"] = direccion if b["faltan"] or b["buscando"] else 0
+            self._rotular_busqueda()
+
+    def _olvidar_busqueda(self):
+        self.app.lectura.olvidar(self._busqueda.pop("pedidos", []))
+
+    def _parte_buscada(self, q, bien, valor):
+        """Llego lo encontrado en unas cuantas hojas; con la ultima, se va al
+        primer resultado."""
+        b = self._busqueda
+        if self.doc is None or b["q"] != q or not b["buscando"]:
+            return
+        b["buscando"] -= 1
+        b["partes"].append(valor if bien else ([], []))
+        if b["buscando"]:
+            return
+        aciertos = sorted(a for parte in b["partes"] for a in parte[0])
+        faltan = [p for parte in b["partes"] for p in parte[1]]
+        # Primero las hojas que siguen a la que se esta mirando.
+        faltan.sort(key=lambda p: (p < self.pno, p))
+        b.update(aciertos=aciertos, faltan=faltan, partes=[])
+        if faltan:
+            self.after(30, self._leer_escaneo, q)
+        if aciertos and b["esperando"]:
             # Arranca desde la pagina que se esta mirando, no desde la primera.
+            direccion, b["esperando"] = b["esperando"], 0
             antes = sum(1 for a in aciertos if a[0] < self.pno)
             hasta = sum(1 for a in aciertos if a[0] <= self.pno)
             b["i"] = antes - 1 if direccion > 0 else hasta
-            if faltan:
-                self.after(30, self._leer_escaneo, q)
-        if b["aciertos"]:
             self._ir_a_acierto(direccion)
         else:
-            b["esperando"] = direccion if b["faltan"] else 0
+            b["esperando"] = b["esperando"] if faltan else 0
             self._rotular_busqueda()
 
-    def _aciertos_en(self, pno, q):
-        return [(pno, par) for par in ocr.buscar(ocr.palabras(self.doc[pno]), q)]
-
     def _leer_escaneo(self, q):
-        """Lee UNA hoja escaneada de las que faltan y programa la siguiente."""
+        """Manda a leer UNA hoja escaneada de las que faltan."""
         b = self._busqueda
         if not self.winfo_exists() or self.doc is None or b["q"] != q or not b["faltan"]:
             return
-        pno = b["faltan"].pop(0)
-        nuevos = self._aciertos_en(pno, q)
+        pno = b["faltan"][0]
+        self._pedir_palabras(pno, True, lambda: self._escaneo_leido(q, pno))
+
+    def _escaneo_leido(self, q, pno):
+        """Suma lo que se encontro en esa hoja y sigue con la que viene."""
+        b = self._busqueda
+        if self.doc is None or b["q"] != q or pno not in b["faltan"]:
+            return
+        b["faltan"].remove(pno)
+        nuevos = [(pno, par) for par in ocr.buscar(self._palabras.get(pno, []), q)]
         if nuevos:
             lugar = sum(1 for a in b["aciertos"] if a[0] < pno)
             b["aciertos"][lugar:lugar] = nuevos
@@ -988,7 +1169,9 @@ class Visor(ttk.Frame):
     def _rotular_busqueda(self):
         b = self._busqueda
         texto = ""
-        if b["aciertos"]:
+        if b["buscando"]:
+            texto = t("buscar_buscando")
+        elif b["aciertos"]:
             texto = t("buscar_n_de_m") % (b["i"] + 1, len(b["aciertos"]))
         elif not b["faltan"]:
             texto = t("buscar_sin_resultados")
@@ -1002,10 +1185,13 @@ class Visor(ttk.Frame):
         pno, (desde, hasta) = b["aciertos"][b["i"]]
         if pno != self.pno:
             self.ir_pagina(pno)
-        elegidas = ocr.palabras(self._pagina())[desde:hasta + 1]
+        elegidas = self._palabras_pagina()[desde:hasta + 1]
         self.seleccion = []
         self.palabras_sel = [pymupdf.Rect(w[:4]) for w in elegidas]
         self._texto_sel = " ".join(w[4] for w in elegidas)
+        if not elegidas:
+            self._rotular_busqueda()
+            return
         # Que lo encontrado quede a un tercio de la altura de la ventana.
         _ancho, alto = self._region
         y = self.palabras_sel[0].y0 * self.zoom + self.oy - self.canvas.winfo_height() / 3.0
@@ -1369,6 +1555,7 @@ class Visor(ttk.Frame):
         if modo == "resaltar" and self.modo == "seleccionar" and self.resaltar_seleccion():
             return          # habia una frase elegida: se resalta esa frase (como Acrobat)
         self._cerrar_editor(confirmar=True)
+        self._no_esperar_texto()
         # Cambiar de herramienta abandona lo que estaba "por atarse". Antes, una
         # frase elegida con "Comentar esta frase" y despues abandonada quedaba
         # viva sin verse y se pegaba sola a la marca siguiente.
@@ -1424,6 +1611,8 @@ class Visor(ttk.Frame):
         # Conservar la altura de lectura: si al agrandar la ventana o cambiar el
         # zoom la vista salta al principio de la hoja, hay que volver a buscar el
         # parrafo donde se estaba. Borrar y deshacer ya lo conservaban; el zoom no.
+        if self.doc is None:
+            return          # se esta guardando encima: al terminar se redibuja
         donde = self.canvas.yview()[0]
         if self.modo_zoom != "libre":
             self._reajustar()
@@ -1436,7 +1625,11 @@ class Visor(ttk.Frame):
 
     def _reajustar(self):
         """Recalcula el zoom segun el modo, sin redibujar."""
-        rect = self._pagina().rect
+        if self.doc is not None:
+            self.zoom = self._zoom_para(self._pagina().rect)
+
+    def _zoom_para(self, rect):
+        """El zoom que le toca a una hoja de ese tamano, segun el modo."""
         ancho = max(200, self.canvas.winfo_width() - 28)
         if self.modo_zoom == "ancho":
             z = ancho / rect.width
@@ -1444,8 +1637,8 @@ class Visor(ttk.Frame):
             alto = max(200, self.canvas.winfo_height() - 12 - 2 * px(CUSHION_HOJA))
             z = min(ancho / rect.width, alto / rect.height)
         else:
-            return
-        self.zoom = max(0.2, min(6.0, z))
+            return self.zoom
+        return max(0.2, min(6.0, z))
 
     def zoom_ancho(self):
         donde = self.canvas.yview()[0]
@@ -1468,68 +1661,279 @@ class Visor(ttk.Frame):
         self._pintar_botones()
 
     def render(self, y_fraccion=0.0):
+        """Arma el lienzo: la hoja, las marcas y lo elegido.
+
+        La hoja la dibuja el ayudante, en pedazos, y se guarda: solo se vuelve a
+        pedir si cambia la pagina, el zoom o el documento. Si tarda, mientras
+        tanto se ve la misma hoja estirada (al cambiar el zoom) o en blanco, y lo
+        que va llegando se pone encima (ver _llego_trozo).
+        """
         self._cerrar_editor(confirmar=True)
-        pagina = self._pagina()
-        # Tope de seguridad: una hoja grande a zoom alto puede pedir cientos de
-        # megas de memoria y dejar la ventana congelada. Antes de que eso pase,
-        # se baja el zoom.
-        rect = pagina.rect
-        megapixeles = (rect.width * self.zoom) * (rect.height * self.zoom) / 1e6
-        if megapixeles > 40:
-            self.zoom = self.zoom * (40.0 / megapixeles) ** 0.5
-        # La imagen de la hoja se guarda y solo se vuelve a sacar del PDF cuando
-        # cambia la pagina, el zoom o el documento. Antes se rasterizaba en CADA
-        # movimiento del mouse al arrastrar una marca, y con zoom alto el
-        # arrastre iba a los tirones.
-        clave = (id(self.doc), self.pno, round(self.zoom, 5))
-        if getattr(self, "_clave_base", None) != clave or self._img_base is None:
-            pix = pagina.get_pixmap(matrix=pymupdf.Matrix(self.zoom, self.zoom), alpha=False)
-            self._img_base = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            self._tam_imagen = (pix.width, pix.height)
-            self._clave_base = clave
-        # Los resaltados se pintan DENTRO de la imagen, multiplicando el color
-        # (como un resaltador de verdad y como los dibuja Acrobat): el canvas de
-        # Tk no tiene transparencia, y un rectangulo encima taparia el texto.
+        if self.doc is None:
+            return
+        rect = self._pagina().rect
+        self.zoom = self._con_tope(rect, self.zoom)
+        hoja, nueva = self._hoja_para(self.pno, rect, self.zoom), False
+        if hoja is not self._hoja:
+            self._anterior, self._hoja, nueva = self._hoja, hoja, True
+            self._fotos = {}
+        # Las que se vieron ultimas quedan al final; las viejas se van.
+        self._hojas[hoja.clave] = self._hojas.pop(hoja.clave)
+        self._podar()
         resaltados = tuple(
             (tuple(mk["color"]), tuple(tuple(r) for r in mk.get("rects") or []))
             for mk in self.marcas.get(self.pno, []) if mk["tipo"] == "resaltado"
         ) if self.ver_marcas else ()
-        if getattr(self, "_clave_imagen", None) != (clave, resaltados) or self.tkimg is None:
-            img = self._img_base
-            if resaltados:
-                img = img.copy()
-                for color, rects in resaltados:
-                    tinta = tuple(int(round(255 * c)) for c in mezclar(color, 0.85))
-                    for (x0, y0, x1, y1) in rects:
-                        caja = tuple(int(round(v * self.zoom)) for v in (x0, y0, x1, y1))
-                        caja = (max(0, caja[0]), max(0, caja[1]),
-                                min(img.width, caja[2]), min(img.height, caja[3]))
-                        if caja[2] <= caja[0] or caja[3] <= caja[1]:
-                            continue
-                        trozo = img.crop(caja)
-                        img.paste(ImageChops.multiply(
-                            trozo, Image.new("RGB", trozo.size, tinta)), caja)
-            self._img_actual = img
-            self.tkimg = ImageTk.PhotoImage(img)
-            self._clave_imagen = (clave, resaltados)
-        ancho_img, alto_img = self._tam_imagen
+        self._resaltados = resaltados
+        self._clave_imagen = (hoja.clave, resaltados)
+        ancho_img, alto_img = hoja.tam
 
         ancho_vista = max(1, self.canvas.winfo_width())
         self.ox = max(0, (ancho_vista - ancho_img) // 2)
         self.oy = px(CUSHION_HOJA)
-
-        self.canvas.delete("all")
-        # Una sombra corta: la hoja se despega del fondo.
-        self.canvas.create_rectangle(self.ox + 2, self.oy + 3, self.ox + ancho_img + 3,
-                                     self.oy + alto_img + 4, fill=estilo.SOMBRA, outline="")
-        self.canvas.create_image(self.ox, self.oy, anchor="nw", image=self.tkimg)
-        self._region = (max(ancho_vista, ancho_img + self.ox), alto_img + 2 * px(CUSHION_HOJA))
-        self.canvas.config(scrollregion=(0, 0) + self._region)
-        self._dibujar_marcas()
+        region = (max(ancho_vista, ancho_img + self.ox), alto_img + 2 * px(CUSHION_HOJA))
+        lugar = (hoja.clave, self.ox, self.oy, region)
+        if lugar == self._lugar:
+            # La hoja ya esta puesta: se rehace solo lo que va encima.
+            self.canvas.delete("!hoja")
+        else:
+            self._lugar = lugar
+            self.canvas.delete("all")
+            self._provisoria = None
+            # Una sombra corta: la hoja se despega del fondo.
+            self.canvas.create_rectangle(
+                self.ox + 2, self.oy + 3, self.ox + ancho_img + 3, self.oy + alto_img + 4,
+                fill=estilo.SOMBRA, outline="", tags="hoja")
+            self.canvas.create_rectangle(
+                self.ox, self.oy, self.ox + ancho_img, self.oy + alto_img,
+                fill="white", outline="", tags=("hoja", "papel"))
+            self._region = region
+            self.canvas.config(scrollregion=(0, 0) + region)
         self.canvas.yview_moveto(y_fraccion)
+        self._pedir_hoja(nueva)
+        for k in hoja.trozos:
+            self._poner_trozo(k)
+        self._dibujar_marcas()
         self.lbl_zoom.config(text="%d%%" % round(self.zoom * 72.0 / self._ppp() * 100))
         self._actualizar_numero()
         self._actualizar_pie()
+
+    @staticmethod
+    def _con_tope(rect, zoom):
+        """Tope de seguridad: una hoja grande a zoom alto puede pedir cientos de
+        megas de memoria. Antes de que eso pase, se baja el zoom."""
+        megapixeles = (rect.width * zoom) * (rect.height * zoom) / 1e6
+        return zoom * (40.0 / megapixeles) ** 0.5 if megapixeles > 40 else zoom
+
+    def _hoja_para(self, pno, rect, zoom):
+        """La hoja guardada para esa pagina y ese zoom, o una nueva sin pedazos."""
+        clave = (self._apertura, pno, round(zoom, 5))
+        hoja = self._hojas.get(clave)
+        if hoja is None:
+            r = (rect * pymupdf.Matrix(zoom, zoom)).round()
+            hoja = self._hojas[clave] = Hoja(clave, (max(1, r.width), max(1, r.height)), zoom)
+        return hoja
+
+    def _podar(self):
+        """Olvida las hojas que hace mas que no se ven si ya ocupan demasiado."""
+        total = 0
+        for n, clave in enumerate(reversed(list(self._hojas))):
+            hoja = self._hojas[clave]
+            total += sum((c[2] - c[0]) * (c[3] - c[1])
+                         for k, c in hoja.cajas.items() if k in hoja.trozos)
+            if (total > MAX_GUARDADO or n > 40) and hoja is not self._hoja:
+                del self._hojas[clave]
+
+    def _area_visible(self):
+        """La parte de la hoja que se ve, en pixeles de la hoja."""
+        x, y = self.canvas.canvasx(0) - self.ox, self.canvas.canvasy(0) - self.oy
+        return (x, y, x + self.canvas.winfo_width(), y + self.canvas.winfo_height())
+
+    def _falta_ver(self):
+        """Los pedazos que se tendrian que estar viendo y no llegaron."""
+        hoja = self._hoja
+        if hoja is None or hoja.completa():
+            return []
+        return [k for k in hoja.visibles(self._area_visible()) if k not in hoja.trozos]
+
+    def _pedir_hoja(self, nueva):
+        """Encarga lo que falta de la hoja, primero lo que se ve, y espera un
+        instante por si llega enseguida."""
+        hoja = self._hoja
+        if self.canvas.winfo_width() <= 1:
+            return          # la ventana todavia no se acomodo: el zoom va a ser otro
+        if self._previa is not None:
+            self.after_cancel(self._previa)
+            self._previa = None
+        self._encargar([(hoja, k) for k in hoja.cerca_de(self._area_visible())])
+        if nueva and self._falta_ver():
+            # En una seguidilla (Ctrl+rueda) casi no se espera, y si la hoja tarda,
+            # nada: vienen mas tirones. Ni antes de que el ayudante haya abierto el PDF.
+            espera = ESPERA_HOJA
+            if not self._llego_algo:
+                espera = 0.0
+            elif time.monotonic() - self._ultimo_dibujo < 0.15:
+                espera = 0.02 if self._viene_rapido else 0.0
+            fin = time.monotonic() + espera
+            for k in self._falta_ver():
+                n = self._pedidos.get((hoja.clave, k))
+                if n is not None:
+                    self.app.dibujo.esperar(n, max(0.0, fin - time.monotonic()))
+            if espera == ESPERA_HOJA:
+                self._viene_rapido = not self._falta_ver()
+            if self._falta_ver():
+                self._poner_provisoria()
+        if self._aviso_carga is None and self._falta_ver():
+            self._aviso_carga = self.after(500, self._avisar_carga)
+        self._ultimo_dibujo = time.monotonic()
+        self._hoja_lista()
+
+    def _encargar(self, pedazos):
+        """Deja pedidos esos pedazos, en ese orden, y ninguno mas: lo que se habia
+        pedido de una hoja que ya no se mira, se olvida."""
+        quiero = [(h.clave, k) for h, k in pedazos if k not in h.trozos]
+        if quiero != list(self._pedidos):
+            # Los que siguen sirviendo se piden de nuevo para respetar el orden,
+            # menos el primero, que puede estar a medio hacer.
+            primero = next(iter(self._pedidos), None)
+            self.app.dibujo.olvidar([n for q, n in self._pedidos.items()
+                                     if q != primero or q not in quiero])
+            seguia = self._pedidos.get(primero) if primero in quiero else None
+            self._pedidos = {} if seguia is None else {primero: seguia}
+            for h, k in pedazos:
+                q = (h.clave, k)
+                if k not in h.trozos and q not in self._pedidos:
+                    self._pedidos[q] = self.app.dibujo.pedir(
+                        "trozo", self._cual(), h.clave[1], h.zoom, h.cajas[k],
+                        al=lambda bien, valor, pixeles, h=h, k=k: self._llego_trozo(
+                            h, k, bien, valor, pixeles))
+        if self._pedidos:
+            self.app.sondear()
+
+    def _llego_trozo(self, hoja, k, bien, valor, pixeles):
+        self._pedidos.pop((hoja.clave, k), None)
+        self._llego_algo = True
+        if self.doc is None or hoja.clave[0] != self._apertura:
+            return
+        x0, y0, x1, y1 = hoja.cajas[k]
+        if not bien:
+            # El ayudante no pudo (el archivo cambio de lugar, se cayo): se dibuja
+            # aca, con la copia que tiene abierta la ventana. Si tampoco se puede,
+            # el error sale como siempre.
+            valor, pixeles = ayudante.dibujar_trozo(
+                self.doc, {}, hoja.clave[1], hoja.zoom, hoja.cajas[k])
+        x, y, ancho, alto = valor
+        img = Image.frombytes("RGB", (ancho, alto), pixeles)
+        if (x, y, ancho, alto) != (x0, y0, x1 - x0, y1 - y0):
+            justa = Image.new("RGB", (x1 - x0, y1 - y0), "white")
+            justa.paste(img, (x - x0, y - y0))
+            img = justa
+        hoja.trozos[k] = img
+        if hoja is self._hoja and self._lugar and self._lugar[0] == hoja.clave:
+            self._poner_trozo(k)
+            if self.palabras_sel:
+                self._dibujar_texto_elegido()
+            self._hoja_lista()
+
+    def _poner_trozo(self, k):
+        """Pone en el lienzo un pedazo de la hoja, con sus resaltados. Si ya esta
+        y no cambio nada, no toca nada."""
+        hoja = self._hoja
+        caja = hoja.cajas[k]
+        suyos = tuple(
+            (color, rs) for color, rects in self._resaltados
+            for rs in [tuple(r for r in rects if r[0] * hoja.zoom < caja[2] + 1
+                             and r[2] * hoja.zoom > caja[0] - 1
+                             and r[1] * hoja.zoom < caja[3] + 1
+                             and r[3] * hoja.zoom > caja[1] - 1)] if rs)
+        antes = self._fotos.get(k)
+        etiqueta = "trozo%d-%d" % k
+        puesto = self.canvas.find_withtag(etiqueta)
+        if antes is not None and antes[0] == suyos and puesto:
+            return
+        if antes is None or antes[0] != suyos:
+            img = hoja.trozos[k]
+            if suyos:
+                img = pintar_resaltados(img.copy(), suyos, hoja.zoom, caja[:2])
+            self._fotos[k] = (suyos, ImageTk.PhotoImage(img))
+        if puesto:
+            self.canvas.itemconfigure(puesto[0], image=self._fotos[k][1])
+            return
+        item = self.canvas.create_image(self.ox + caja[0], self.oy + caja[1], anchor="nw",
+                                        image=self._fotos[k][1], tags=("hoja", etiqueta))
+        self.canvas.tag_raise(item, "provisoria" if self._provisoria else "papel")
+
+    def _poner_provisoria(self):
+        """Mientras llega la hoja: la misma, tal como se la vio la ultima vez,
+        estirada a este zoom. Solo la parte que se ve. Si no se la vio nunca,
+        queda el papel en blanco."""
+        hoja = self._hoja
+        otras = [h for h in list(self._hojas.values()) + [self._anterior]
+                 if h is not None and h is not hoja and h.clave[:2] == hoja.clave[:2] and h.trozos]
+        if not otras:
+            return
+        vieja = otras[-1]
+        x0, y0, x1, y1 = (int(v) for v in self._area_visible())
+        x0, y0, x1, y1 = max(0, x0), max(0, y0), min(hoja.tam[0], x1), min(hoja.tam[1], y1)
+        if x1 <= x0 or y1 <= y0:
+            return
+        f = vieja.zoom / hoja.zoom
+        # Agrandada mas de la cuenta, el recorte viejo es chico; achicada, no pasa
+        # de lo que se veia. En los dos casos es cuestion de milisegundos.
+        img = vieja.recorte((int(x0 * f), int(y0 * f), int(x1 * f + 1), int(y1 * f + 1)))
+        img = img.resize((x1 - x0, y1 - y0), Image.BILINEAR if f < 1.5 else Image.BOX)
+        pintar_resaltados(img, self._resaltados, hoja.zoom, (x0, y0))
+        self._provisoria = ImageTk.PhotoImage(img)
+        item = self.canvas.create_image(self.ox + x0, self.oy + y0, anchor="nw",
+                                        image=self._provisoria, tags=("hoja", "provisoria"))
+        self.canvas.tag_raise(item, "papel")
+
+    def _hoja_lista(self):
+        """Lo que se hace al llegar lo que se esta mirando, y al completarse."""
+        if self._falta_ver():
+            return
+        self._quitar_aviso_carga()
+        if self._hoja.completa():
+            if self._provisoria is not None:
+                self.canvas.delete("provisoria")
+                self._provisoria = None
+            if self._previa is None:
+                self._previa = self.after(250, self._preparar_vecinas)
+
+    def _preparar_vecinas(self):
+        """Con la hoja ya puesta y la mano quieta, deja lista la que sigue y la
+        anterior: asi pasar de hoja no espera nada."""
+        self._previa = None
+        if self.doc is None or self._hoja is None or not self._hoja.completa() \
+                or not self.app.dibujo.listo():
+            return
+        pedazos = []
+        for pno in (self.pno + 1, self.pno - 1):
+            if 0 <= pno < self.doc.page_count:
+                rect = self.doc[pno].rect
+                zoom = self._con_tope(rect, self._zoom_para(rect))
+                if rect.width * zoom * rect.height * zoom > MAX_GUARDADO / 3:
+                    continue
+                hoja = self._hoja_para(pno, rect, zoom)
+                pedazos += [(hoja, k) for k in hoja.cerca_de((0, 0) + hoja.tam)]
+        # La que se mira, al final de la lista: es la ultima que se olvida.
+        self._hojas[self._hoja.clave] = self._hojas.pop(self._hoja.clave)
+        self._podar()
+        self._encargar(pedazos)
+
+    def _avisar_carga(self):
+        self._aviso_carga = None
+        if self.doc is not None and self._falta_ver():
+            self._cargando = True
+            self._actualizar_pie()
+
+    def _quitar_aviso_carga(self):
+        if self._aviso_carga is not None:
+            self.after_cancel(self._aviso_carga)
+            self._aviso_carga = None
+        if self._cargando:
+            self._cargando = False
+            self._actualizar_pie()
 
     def _actualizar_numero(self):
         self.entrada_pag.delete(0, "end")
@@ -1561,19 +1965,7 @@ class Visor(ttk.Frame):
         # marcas y no las tape.
         # Se pinta como el resaltador, tinendo el pedacito de hoja: antes era una
         # trama de puntos por encima y no dejaba leer lo elegido.
-        self._img_sel = []
-        for r in self._renglones_elegidos():
-            x0, y0, x1, y1 = (int(round(v * self.zoom)) for v in r)
-            x0, y0 = max(0, x0), max(0, y0)
-            x1, y1 = min(self._img_actual.width, x1), min(self._img_actual.height, y1)
-            if x1 <= x0 or y1 <= y0:
-                continue
-            trozo = self._img_actual.crop((x0, y0, x1, y1))
-            foto = ImageTk.PhotoImage(ImageChops.multiply(
-                trozo, Image.new("RGB", trozo.size, (168, 205, 250))))
-            self._img_sel.append(foto)      # Tk no la conserva por su cuenta
-            self.canvas.create_image(self.ox + x0, self.oy + y0, anchor="nw", image=foto,
-                                     tags="seltexto")
+        self._dibujar_texto_elegido()
         # El "ojito" apagado oculta las marcas propias, pero no la seleccion de
         # texto de arriba ni el recuadro de lo elegido: eso es la interaccion.
         self._cajas_notas = {}
@@ -1581,6 +1973,24 @@ class Visor(ttk.Frame):
             for i, marca in enumerate(self.marcas.get(self.pno, [])):
                 self._dibujar_marca(marca, i)
         self._dibujar_seleccion()
+
+    def _dibujar_texto_elegido(self):
+        self.canvas.delete("seltexto")
+        self._img_sel = []
+        ancho, alto = self._hoja.tam
+        for r in self._renglones_elegidos():
+            x0, y0, x1, y1 = (int(round(v * self.zoom)) for v in r)
+            x0, y0, x1, y1 = max(0, x0), max(0, y0), min(ancho, x1), min(alto, y1)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            trozo = pintar_resaltados(self._hoja.recorte((x0, y0, x1, y1)), self._resaltados,
+                                      self.zoom, (x0, y0))
+            foto = ImageTk.PhotoImage(ImageChops.multiply(
+                trozo, Image.new("RGB", trozo.size, (168, 205, 250))))
+            self._img_sel.append(foto)      # Tk no la conserva por su cuenta
+            item = self.canvas.create_image(self.ox + x0, self.oy + y0, anchor="nw", image=foto,
+                                            tags="seltexto")
+            self.canvas.tag_raise(item, "hoja")     # encima de la hoja, debajo de las marcas
 
     def _dibujar_subrayado(self, ancla, tag):
         """La linea tenue debajo de la frase a la que esta atada una marca."""
@@ -1827,6 +2237,7 @@ class Visor(ttk.Frame):
 
     def _click(self, e):
         self._no_saltar()
+        self._no_esperar_texto()
         self.canvas.focus_set()
         if self._editor is not None:
             self._cerrar_editor(confirmar=True)
@@ -1890,8 +2301,8 @@ class Visor(ttk.Frame):
             return
         if self.modo == "resaltar" and self._marco_sel is not None:
             self._marco_sel["movido"] = True
-            self._seleccionar_texto(self._marco_sel["desde"], self._a_pdf(e.x, e.y))
-            self.render(self.canvas.yview()[0])
+            self._marco_sel["hasta"] = self._a_pdf(e.x, e.y)
+            self._elegir_tramo()
             return
         if self.modo != "dibujar" or self._trazo is None:
             return
@@ -1909,6 +2320,9 @@ class Visor(ttk.Frame):
             capstyle="round", tags="temporal"))
 
     def _soltar(self, _e):
+        if self._al_leer is not None:
+            self._al_leer["soltado"] = True     # se termina cuando llegue el texto
+            return
         if self.modo == "seleccionar":
             self._soltar_seleccionar(_e)
             return
@@ -2041,6 +2455,7 @@ class Visor(ttk.Frame):
 
     def _rts_inicio(self, e):
         self._no_saltar()
+        self._no_esperar_texto()
         """Boton derecho: empezar el recuadro verde de seleccion por area."""
         self._cerrar_editor(confirmar=True)
         self._rts = {"desde": (e.x, e.y), "id": None}
@@ -2095,7 +2510,15 @@ class Visor(ttk.Frame):
             # entre dos palabras en orden de lectura, y un recuadro en el
             # margen agarraba texto que no tocaba).
             self._limpiar_seleccion()
-            self._elegir_palabras_en(area)
+            self._elegir_area(area)
+            return
+        self.render(self.canvas.yview()[0])
+        self._refrescar_panel()
+
+    def _elegir_area(self, area):
+        if self._falta_leer(lambda: self._elegir_area(area)):
+            return
+        self._elegir_palabras_en(area)
         self.render(self.canvas.yview()[0])
         self._refrescar_panel()
 
@@ -2174,7 +2597,6 @@ class Visor(ttk.Frame):
         un solo gesto saltaba varias paginas. Cambiar de direccion si se puede
         enseguida.
         """
-        import time
         ahora = time.monotonic()
         antes_dir, antes_t = self._ultimo_salto
         if antes_dir == direccion and ahora - antes_t < 0.45:
@@ -2383,8 +2805,7 @@ class Visor(ttk.Frame):
             self.render(self.canvas.yview()[0])
         elif self._marco_sel is not None:
             self._marco_sel["hasta"] = punto
-            self._seleccionar_texto(self._marco_sel["desde"], punto)
-            self.render(self.canvas.yview()[0])
+            self._elegir_tramo()
 
     def _soltar_seleccionar(self, _e):
         if self._redimensionando is not None:
@@ -2561,28 +2982,95 @@ class Visor(ttk.Frame):
         """Las palabras de la hoja, con OCR si es un escaneo: asi tambien se
         puede elegir y resaltar texto en una foto (ver ocr.py).
 
-        leer=False: solo si ya se saben. Lo usa el movimiento del mouse: leer una
-        foto tarda, y antes la ventana se quedaba dura apenas se pasaba el mouse
-        por una hoja escaneada (decision 11).
+        leer=False: solo si ya se saben (si no, se van pidiendo). Lo usa el
+        movimiento del mouse, que nunca espera ni lee una foto (decision 11).
+        leer=True espera: lo que atiende al mouse pregunta antes a _falta_leer.
         """
-        if self._cache_palabras_pno == self.pno:
-            return self._cache_palabras
-        pagina = self._pagina()
-        if self._ocr_pendiente != self.pno and ocr.pendiente(pagina):
-            self._ocr_pendiente = self.pno
-        tarda = self._ocr_pendiente == self.pno
-        if tarda and not leer:
-            return []
-        if tarda:
-            self._ocupado(True, "pie_leyendo")
-        try:
-            self._cache_palabras = ocr.palabras(pagina)
-            self._cache_palabras_pno = self.pno
-        finally:
-            self._ocr_pendiente = None
-            if tarda:
-                self._ocupado(False)
-        return self._cache_palabras
+        pno = self.pno
+        if pno not in self._palabras:
+            if not leer:
+                if pno not in self._sin_leer:
+                    self._pedir_palabras(pno, False)
+                return []
+            self._pedir_palabras(pno, True)
+            while (pno, True) in self._leyendo:
+                if self.app.lectura.esperar(self._leyendo[pno, True][0], 1.0):
+                    self._leyendo.pop((pno, True), None)    # si se olvido, no avisa
+        return self._palabras.get(pno, [])
+
+    def _pedir_palabras(self, pno, leer, al=None):
+        """Encarga las palabras de una hoja; al() corre cuando estan (en el acto si
+        ya se sabian). leer=False no lee fotos: esas quedan en _sin_leer."""
+        if pno in self._palabras:
+            if al:
+                al()
+            return
+        if (pno, leer) in self._leyendo:
+            if al:
+                self._leyendo[pno, leer][1].append(al)
+            return
+        avisar = [al] if al else []
+
+        def llegaron(bien, valor, _p):
+            self._leyendo.pop((pno, leer), None)
+            if self.doc is None:
+                return
+            if not bien:        # no pudo el ayudante: con la copia de la ventana
+                pagina = self.doc[pno]
+                valor = ocr.palabras(pagina) if leer else ocr.sabidas(pagina)
+            if valor is None:
+                self._sin_leer.add(pno)
+            else:
+                self._sin_leer.discard(pno)
+                self._palabras[pno] = valor
+            for f in avisar:
+                f()
+        # Anotado antes de pedir: sin ayudante la respuesta ya esta lista.
+        self._leyendo[pno, leer] = (self.app.lectura.pedir(
+            "palabras", self._cual(), pno, leer, al=llegaron), avisar)
+        self.app.sondear()
+
+    def _falta_leer(self, seguir):
+        """True si el texto de la hoja todavia no esta: seguir() corre cuando
+        llegue. Mientras tanto se avisa abajo y la ventana sigue andando. Con una
+        hoja comun no llega a pasar: se espera un instante y alcanza."""
+        pno = self.pno
+        if pno in self._palabras:
+            self._no_esperar_texto()
+            return False
+        if self._al_leer is not None:       # ya se estaba esperando: vale lo ultimo
+            self._al_leer["seguir"] = seguir
+            return True
+        self._pedir_palabras(pno, True, lambda: self._texto_leido(pno))
+        if pno not in self._sin_leer and (pno, True) in self._leyendo:
+            self.app.lectura.esperar(self._leyendo[pno, True][0], 0.1)
+        if pno in self._palabras:
+            return False
+        self._al_leer = {"pno": pno, "seguir": seguir, "soltado": False}
+        self._ocupado(True, "pie_leyendo")
+        return True
+
+    def _texto_leido(self, pno):
+        espera = self._al_leer
+        if espera is None or espera["pno"] != pno or pno != self.pno:
+            return
+        self._no_esperar_texto()
+        espera["seguir"]()
+        if espera["soltado"]:
+            self._soltar(None)
+
+    def _no_esperar_texto(self):
+        if self._al_leer is not None:
+            self._al_leer = None
+            self._ocupado(False)
+
+    def _elegir_tramo(self):
+        """Arrastrando sobre el texto: elige lo que va de una punta a la otra."""
+        marco = self._marco_sel
+        if marco is None or self._falta_leer(self._elegir_tramo):
+            return
+        self._seleccionar_texto(marco["desde"], marco["hasta"])
+        self.render(self.canvas.yview()[0])
 
     def _seleccionar_texto(self, desde, hasta):
         """Selecciona el texto del documento entre dos puntos, en orden de lectura."""
@@ -2729,7 +3217,10 @@ class Visor(ttk.Frame):
 
     def cancelar_pendientes(self):
         """Esc: abandonar lo que se estaba por atar, sin tocar nada."""
-        algo = bool(self.ancla_pendiente or self.refiriendo)
+        algo = bool(self.ancla_pendiente or self.refiriendo or self._al_leer)
+        if self._al_leer:           # tambien dejar de esperar el texto de una foto
+            self._no_esperar_texto()
+            self._marco_sel = None
         self.ancla_pendiente = None
         self.refiriendo = []
         if algo:
@@ -3200,6 +3691,7 @@ class Visor(ttk.Frame):
         # pagina se escribia en la marca con el mismo numero de la otra, y una
         # frase pendiente se ataba con las coordenadas de la pagina anterior.
         self._limpiar_seleccion()
+        self._no_esperar_texto()
         if self.ancla_pendiente or self.refiriendo:
             self.ancla_pendiente = None
             self.refiriendo = []
@@ -3272,7 +3764,9 @@ class Visor(ttk.Frame):
             self._borrador = None
         memoria.recordar_posicion(self.ruta, self.pno)
         memoria.borrar_borrador(self.ruta)
-        self._busqueda.update(q=None, faltan=[])
+        self._busqueda.update(q=None, faltan=[], buscando=0)
+        self._olvidar_hojas()
+        self._fotos, self._img_sel, self._provisoria = {}, [], None
 
     def cuenta_marcas(self):
         return sum(len(v) for v in self.marcas.values())
@@ -3289,6 +3783,10 @@ class Visor(ttk.Frame):
         elif self.ancla_pendiente:
             texto = t("pie_comentar" if self.modo == "texto" else "pie_dibujar") \
                 % self.ancla_pendiente.get("cita", "")[:80]
+        elif self._al_leer:
+            texto = t("pie_leyendo")
+        elif self._cargando:
+            texto = t("pie_cargando")
         else:
             texto = ""
         self.pie.config(text=texto)
@@ -3333,15 +3831,18 @@ class Visor(ttk.Frame):
         # siempre que se reabre una devolucion para agregarle algo mas.
         mismo = A.misma_ruta(destino, self.ruta)
         y_actual = self.canvas.yview()[0]
+        self._no_esperar_texto()
         if mismo:
             try:
                 self.doc.close()
             except Exception:
                 pass
             self.doc = None
+            self._olvidar_hojas()
+            self.app.dibujo.soltar()
         self._ocupado(True)
         try:
-            A.guardar(self.ruta, destino, self.marcas, self.clave)
+            self._guardar_en(destino)
         except A.MarcasNoGuardadas as err:
             errores.anotar("Guardado incompleto en %s" % os.path.basename(destino), err)
             messagebox.showwarning(
@@ -3361,6 +3862,7 @@ class Visor(ttk.Frame):
                 # Volver a tomar el archivo, se haya guardado bien o mal, para
                 # que el programa nunca quede sin documento en pantalla.
                 try:
+                    self._apertura = self.app.nueva_apertura()
                     self.doc, _ = A.abrir_para_editar(self.ruta, self.clave)
                     self.pno = min(self.pno, self.doc.page_count - 1)
                     self.render(y_actual)
@@ -3377,6 +3879,31 @@ class Visor(ttk.Frame):
             self.dialogo_guardado = DialogoGuardado(self.app, destino)
         else:
             self.pie.config(text=t("pie_guardado") % os.path.basename(destino))
+
+    def _guardar_en(self, destino):
+        """Lo escribe el ayudante: en un escaneo hay que leer cada hoja marcada, y
+        eso son varios segundos. Se vuelve de aca con el archivo ya escrito."""
+        A.poner_nombres(self.marcas)        # los nombres quedan tambien de este lado
+        res = []
+        self.app.esperar(self.app.lectura, self.app.lectura.pedir(
+            "guardar", self.ruta, destino, self.marcas, self.clave, idiomas.idioma_actual(),
+            al=lambda bien, valor, _p: res.append((bien, valor))))
+        bien, valor = res[0]
+        if not bien:
+            raise ayudante.Fallo(valor)
+        if valor:
+            raise A.MarcasNoGuardadas(valor, destino)
+
+    def _olvidar_hojas(self):
+        """Se cierra el documento: nada de lo dibujado o pedido sirve ya."""
+        self.app.dibujo.olvidar(list(self._pedidos.values()))
+        self._pedidos = {}
+        self._hojas, self._hoja, self._lugar, self._anterior = {}, None, None, None
+        for cual in ("_previa", "_aviso_carga"):
+            if getattr(self, cual) is not None:
+                self.after_cancel(getattr(self, cual))
+                setattr(self, cual, None)
+        self._cargando = False
 
     def _copiar_archivo_guardado(self):
         """Flechita de Guardar > "Copiar archivo": el PDF, listo para Ctrl+V."""
@@ -3554,6 +4081,13 @@ class App(tk.Tk):
         self._ultimo_cartel = -1e9
         self.report_callback_exception = self._fallo_no_previsto
 
+        # Los que hacen el trabajo pesado (decision 12).
+        self.dibujo, self.lectura = self.ayudantes = (ayudante.Ayudante(), ayudante.Ayudante())
+        self._aperturas = 0
+        self._sondeo = None
+        self._esperando = False
+        self._cerrar_luego = False
+
         self.contenedor = ttk.Frame(self)
         self.contenedor.pack(fill="both", expand=True)
         self.biblioteca = None
@@ -3635,6 +4169,61 @@ class App(tk.Tk):
                                          self.biblioteca._ruta_elegida()), "break")[1])
         self.protocol("WM_DELETE_WINDOW", self.cerrar)
 
+    # -------------------------------------------------- trabajo de afuera --
+
+    def nueva_apertura(self):
+        self._aperturas += 1
+        return self._aperturas
+
+    def sondear(self):
+        """Mientras haya algo pedido a los ayudantes, mira seguido si llego."""
+        if self._sondeo is None:
+            self._sondeo = self.after(8, self._sondear)
+
+    def _sondear(self):
+        self._sondeo = None
+        try:
+            for a in self.ayudantes:
+                a.atender()
+        finally:
+            if any(a.ocupado() for a in self.ayudantes):
+                self.sondear()
+
+    def esperar(self, quien, pedido):
+        """Espera un pedido sin que la ventana quede dura: se sigue dibujando, se
+        puede mover y achicar, pero no recibe clics ni teclas hasta que termine."""
+        if quien.esperar(pedido, 0.04):
+            return
+        freno = self.visor.pie if self.visor is not None else self.biblioteca.estado
+        foco, etiquetas = self.focus_get(), freno.bindtags()
+        self._esperando = True
+        cursor = self.cget("cursor")
+        try:
+            self.config(cursor="watch")
+            freno.bindtags((str(freno),))       # las teclas que lleguen se pierden aca
+            freno.focus_set()
+            try:
+                freno.grab_set()
+            except tk.TclError:
+                pass                            # ventana minimizada: no hay clics que frenar
+            while not quien.esperar(pedido, 0.015):
+                self.update()
+        finally:
+            self._esperando = False
+            self.config(cursor=cursor)
+            freno.grab_release()
+            freno.bindtags(etiquetas)
+            if foco is not None and foco.winfo_exists():
+                foco.focus_set()
+            if self._cerrar_luego:
+                self._cerrar_luego = False
+                self.after(50, self.cerrar)
+
+    def destroy(self):
+        for a in getattr(self, "ayudantes", ()):
+            a.terminar()
+        super().destroy()
+
     def _escribiendo(self):
         """True si el teclado esta en un cuadro de texto (nota, nombre, pagina)."""
         try:
@@ -3709,7 +4298,6 @@ class App(tk.Tk):
             # Un cartel cada tanto: si un error se repetia en cada movimiento del
             # mouse, salian decenas de carteles encimados. Los demas quedan igual
             # anotados en el registro.
-            import time
             ahora = time.monotonic()
             if ahora - self._ultimo_cartel < 4.0:
                 return
@@ -3737,7 +4325,10 @@ class App(tk.Tk):
                 self.visor.doc.close()
         except Exception:
             pass
+        self.visor.doc = None
         self.visor.soltar()
+        for a in self.ayudantes:
+            a.soltar()
         self.visor.pack_forget()
         self.visor.destroy()
         self.visor = None
@@ -3754,8 +4345,15 @@ class App(tk.Tk):
         clave = None
         try:
             while True:
+                # Primero lo abre un ayudante: si el archivo esta en Drive o en un
+                # disco lento, la espera larga (traerlo) es de el y no de la ventana.
+                # Si no puede, el error sale abajo.
+                apertura = self.nueva_apertura()
+                if self.lectura.listo():
+                    self.esperar(self.lectura, self.lectura.pedir(
+                        "abrir_ya", (apertura, ruta, clave)))
                 try:
-                    visor = Visor(self, ruta, clave)
+                    visor = Visor(self, ruta, clave, apertura)
                     break
                 except A.PideClave:
                     # Un resumen del banco, una factura: se pide la contrasena en
@@ -3775,6 +4373,7 @@ class App(tk.Tk):
         self._soltar_visor()
         self.biblioteca.pack_forget()
         self.visor = visor
+        visor.anunciar()
         self.visor.pack(fill="both", expand=True)
         self.actualizar_titulo()
         self._ofrecer_borrador(visor)
@@ -3847,6 +4446,9 @@ class App(tk.Tk):
                        % ("* " if self.visor.sucio else "", os.path.basename(self.visor.ruta)))
 
     def cerrar(self):
+        if self._esperando:
+            self._cerrar_luego = True       # se esta guardando: apenas termine
+            return
         if self._confirmar_descartar():
             self._soltar_visor()
             self.destroy()
