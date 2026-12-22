@@ -343,17 +343,5 @@ if __name__ == "__main__":
         capturas(resto[0], int(resto[1]))
     elif que in ("uso", "abre"):
         usar(resto[0], resto[1], resto[2:], que == "uso")
-    elif que == "registro":     # TEMPORAL: las capturas, dentro del registro
-        import base64
-        from PIL import Image
-        for n in sorted(os.listdir(resto[0])):
-            if n.endswith(".png"):
-                b = io.BytesIO()
-                Image.open(os.path.join(resto[0], n)).convert("RGB").save(b, "WEBP", quality=88)
-                t = base64.b64encode(b.getvalue()).decode()
-                print("@@INICIO", n)
-                for k in range(0, len(t), 4000):
-                    print("@@" + t[k:k + 4000])
-                print("@@FIN")
     else:
         raise SystemExit(__doc__)

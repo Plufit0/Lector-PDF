@@ -48,9 +48,6 @@ jobs:
       - name: Capturas
         if: ${{ !cancelled() }}
         run: python .github/prueba_windows.py capturas salida ${{ matrix.escala }}
-      - name: TEMPORAL capturas en el registro
-        if: ${{ !cancelled() }}
-        run: python .github/prueba_windows.py registro salida
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -85,9 +82,6 @@ jobs:
       - name: autotest.py desde la carpeta instalada
         shell: bash
         run: python "C:/Program Files/Mios/LectorPDF/autotest.py" 2>&1 | tee salida/autotest-instalado.txt
-      - name: TEMPORAL capturas en el registro
-        if: ${{ !cancelled() }}
-        run: python .github/prueba_windows.py registro salida
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -114,9 +108,6 @@ jobs:
           Get-FileHash dist\LectorPDF.exe | Format-List
       - name: Abrirlo, dibujar, guardar y cerrar
         run: python .github/prueba_windows.py uso salida exe dist\LectorPDF.exe
-      - name: TEMPORAL capturas en el registro
-        if: ${{ !cancelled() }}
-        run: python .github/prueba_windows.py registro salida
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
