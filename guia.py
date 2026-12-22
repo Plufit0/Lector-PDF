@@ -850,28 +850,66 @@ def _guia_pdf(entradas, guias, ancho, alto):
     return pymupdf.open("pdf", memoria.getvalue())
 
 
+def _rotulos(doc):
+    try:
+        return doc.get_page_labels()
+    except Exception:
+        return []
+
+
+def _poner_rotulos(doc, rotulos):
+    """Los números de página propios del PDF (i, ii, 1, 2...). Sin esto, agregar y
+    sacar la hoja-guía los dejaba repetidos o corridos en cada guardado."""
+    try:
+        doc.xref_set_key(doc.pdf_catalog(), "PageLabels", "null")
+        if rotulos:
+            doc.set_page_labels(rotulos)
+    except Exception:
+        pass
+
+
 def poner_hoja(doc, entradas):
     """Inserta la hoja-guía (una o más) al principio del PDF."""
-    ancho, alto = doc[0].rect.width, doc[0].rect.height
+    # Del tamaño de la primera hoja pero dentro de lo legible: con una primera
+    # hoja chica (una carta de juego, un ticket) la guía no entraba nunca y
+    # guardar no terminaba; con un plano salía una hoja gigante casi vacía.
+    ancho = max(420.0, min(900.0, doc[0].rect.width))
+    alto = max(595.0, min(1200.0, doc[0].rect.height))
     guias = 1
     extra = _guia_pdf(entradas, guias, ancho, alto)
     if extra.page_count != guias:      # ocupó más: se rehace con la numeración justa
         guias = extra.page_count
         extra = _guia_pdf(entradas, guias, ancho, alto)
+    rotulos = _rotulos(doc)
     doc.insert_pdf(extra, start_at=0)
     for k in range(extra.page_count):
         doc.xref_set_key(doc[k].xref, CLAVE_PAGINA, "true")
+    if rotulos:
+        rotulos = [{"startpage": 0, "prefix": PREFIJO, "style": "D", "firstpagenum": 1}] + [
+            dict(r, startpage=r["startpage"] + extra.page_count) for r in rotulos]
+    _poner_rotulos(doc, rotulos)
     return extra.page_count
 
 
 def quitar_hojas(doc):
     """Quita las hojas-guía (en memoria). Devuelve cuántas quitó."""
-    quitadas = 0
-    for k in reversed(range(doc.page_count)):
+    hojas = []
+    for k in range(doc.page_count):
         try:
             if doc.xref_get_key(doc[k].xref, CLAVE_PAGINA)[1] == "true":
-                doc.delete_page(k)
-                quitadas += 1
+                hojas.append(k)
         except Exception:
             continue
-    return quitadas
+    if not hojas:
+        return 0
+    rotulos = [dict(r, startpage=r["startpage"] - len(hojas)) for r in _rotulos(doc)
+               if r.get("prefix") != PREFIJO]
+    # Las devoluciones guardadas antes traen numeración repetida que no es del
+    # documento ("1, 1, 2..."): si es solo eso, se saca.
+    if all(r.get("style") == "D" and not r.get("prefix") and r.get("firstpagenum") == 1
+           for r in rotulos):
+        rotulos = []
+    for k in reversed(hojas):
+        doc.delete_page(k)
+    _poner_rotulos(doc, [r for r in rotulos if r["startpage"] >= 0])
+    return len(hojas)

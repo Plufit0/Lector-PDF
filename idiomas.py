@@ -388,6 +388,13 @@ TEXTOS = {
               "They were all logged in:\n%s"},
     "app_no_abrir_titulo": {"es": "No se pudo abrir", "en": "Could not open"},
     "app_no_abrir_cuerpo": {"es": "%s\n\n%s", "en": "%s\n\n%s"},
+    "app_pdf_danado": {
+        "es": "El archivo está dañado o incompleto. Si lo bajaste o lo copiaste, probá de nuevo.",
+        "en": "The file is damaged or incomplete. If you downloaded or copied it, try again."},
+    "dlg_original_titulo": {"es": "Ese es el original", "en": "That is the original"},
+    "dlg_original_cuerpo": {
+        "es": "El PDF original no se toca. Elegí otro nombre para la copia con tus marcas.",
+        "en": "The original PDF is never changed. Choose another name for the copy with your marks."},
     "app_sin_guardar_titulo": {"es": "Hay marcas sin guardar",
                                "en": "There are unsaved marks"},
     "app_sin_guardar_cuerpo": {

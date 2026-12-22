@@ -3817,12 +3817,19 @@ class Visor(ttk.Frame):
                 if base.endswith(suf):
                     base = base[:-len(suf)]
             sugerida = ruta_libre(carpeta, base)
-            destino = filedialog.asksaveasfilename(
-                parent=self, title=t("dlg_guardar_titulo"),
-                initialdir=carpeta, initialfile=os.path.basename(sugerida),
-                defaultextension=".pdf", filetypes=[("PDF", "*.pdf")])
-            if not destino:
-                return
+            while True:
+                destino = filedialog.asksaveasfilename(
+                    parent=self, title=t("dlg_guardar_titulo"),
+                    initialdir=carpeta, initialfile=os.path.basename(sugerida),
+                    defaultextension=".pdf", filetypes=[("PDF", "*.pdf")])
+                if not destino:
+                    return
+                # El original no se toca ni aunque se elija su nombre y se le
+                # diga que si al "¿Reemplazar?" de Windows.
+                if not (A.misma_ruta(destino, self.ruta) and not A.es_devolucion(self.doc)):
+                    break
+                messagebox.showwarning(t("dlg_original_titulo"), t("dlg_original_cuerpo"),
+                                       parent=self)
         else:
             destino = self.ruta_guardado
 
@@ -4366,6 +4373,8 @@ class App(tk.Tk):
                         return
         except Exception as err:
             errores.anotar("No se pudo abrir %s" % os.path.basename(ruta), err)
+            if isinstance(err, (RuntimeError, pymupdf.mupdf.FzErrorBase)):
+                err = t("app_pdf_danado")       # antes: "Failed to open file... as type pdf"
             messagebox.showerror(t("app_no_abrir_titulo"),
                                  t("app_no_abrir_cuerpo") % (os.path.basename(ruta), err),
                                  parent=self)

@@ -312,6 +312,61 @@ def probar_guia():
           "la guia se guarda sin letras pegadas")
 
 
+def probar_raros(app, tmp):
+    """PDFs raros: ni marcas perdidas, ni el original tocado, ni guardados colgados."""
+    print("\n== 27. PDFs raros ==")
+    marca = {"tipo": "lapiz", "color": (1, 0, 0), "grosor": 2.0, "trazos": [[(5, 5), (30, 30)]]}
+    chico = os.path.join(tmp, "carta chica.pdf")
+    d = pymupdf.open()
+    d.new_page(width=72, height=72)
+    d.new_page(width=595, height=842)
+    d.set_page_labels([{"startpage": 0, "style": "r", "firstpagenum": 1}])
+    d.save(chico)
+    d.close()
+    copia = chico[:-4] + "-devolucion.pdf"
+    A.guardar(chico, copia, {0: [dict(marca)]})
+    A.guardar(copia, copia, {0: [dict(marca)]})
+    d = pymupdf.open(copia)
+    check(d.page_count == 3, "con una primera hoja chiquita se guarda igual", str(d.page_count))
+    G.quitar_hojas(d)
+    check([d[i].get_label() for i in range(d.page_count)] == ["i", "ii"],
+          "los numeros de pagina propios quedan como estaban",
+          str([d[i].get_label() for i in range(d.page_count)]))
+    d.close()
+    try:
+        A.guardar(chico, copia, {0: [dict(marca)], 7: [dict(marca)]})
+        aviso = ""
+    except A.MarcasNoGuardadas as e:
+        aviso = str(e)
+    check("pagina 8" in aviso, "una marca en una hoja que ya no existe se avisa", aviso)
+
+    with open(chico, "rb") as f:
+        antes = f.read()
+    app.abrir_pdf(chico)
+    v = app.visor
+    v._agregar(dict(marca))
+    otra = chico[:-4] + "-otra.pdf"
+    respuestas = [chico, otra]
+    pedir = lector.filedialog.asksaveasfilename
+    lector.filedialog.asksaveasfilename = lambda **kw: respuestas.pop(0)
+    v.guardar()
+    lector.filedialog.asksaveasfilename = pedir
+    if v.dialogo_guardado is not None:
+        v.dialogo_guardado.destroy()
+    with open(chico, "rb") as f:
+        check(f.read() == antes and os.path.exists(otra),
+              "eligiendo el nombre del original, no se pisa y se pide otro")
+    app.mostrar_biblioteca()
+    cortado = os.path.join(tmp, "cortado.pdf")
+    with open(cortado, "wb") as f:
+        f.write(antes[:12])          # una descarga que no termino
+    n = len(dialogos)
+    app.abrir_pdf(cortado)
+    dijo = " ".join(dialogos[n:])
+    check(app.visor is None and "dañado" in dijo and "Failed" not in dijo,
+          "un PDF cortado se explica en castellano", dijo[:200])
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="autotest_lector_")
     origen = os.path.join(tmp, "manual.pdf")
@@ -2244,11 +2299,12 @@ def main():
 
     probar_trabas(app, tmp)
     probar_guia()
+    probar_raros(app, tmp)
 
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.
     esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar",
-                 "askyesno: Marcas sin guardar")
+                 "askyesno: Marcas sin guardar", "showwarning: Ese es el original")
     inesperados = [d for d in dialogos if not d.startswith(esperados)]
     check(not inesperados, "el programa no tuvo que mostrar ningun error por su cuenta",
           " || ".join(inesperados)[:300])
