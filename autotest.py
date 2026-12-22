@@ -248,6 +248,70 @@ def probar_trabas(app, tmp):
           "sin ayudante el programa anda igual, solo que mas lento")
 
 
+def probar_guia():
+    """Los casos en que la hoja-guía se entendía mal (vuelta completa, dic-2026)."""
+    import ocr
+    print("\n== 26. La guia no se malinterpreta ==")
+    R = (0.88, 0.19, 0.19)
+
+    def renglon(x, y, texto):
+        salida = []
+        for p in texto.split():
+            salida.append((pymupdf.Rect(x, y, x + 6 * len(p), y + 12), p))
+            x += 6 * len(p) + 4
+        return salida
+
+    def raya(x0, y0, x1, y1, color=R, **kw):
+        # con el temblor de una mano: ida y vuelta de medio punto
+        pts = [(x0 + (x1 - x0) * i / 20, y0 + (y1 - y0) * i / 20 + (i % 2) * 0.6) for i in range(21)]
+        return dict(tipo="lapiz", color=color, grosor=2.0, trazos=[pts], **kw)
+
+    def guia(marcas, palabras):
+        return [e["det"] for e in G.armar({0: marcas}, {0: palabras}, A.rect_marca,
+                                          {0: pymupdf.Rect(0, 0, 595, 842)})]
+
+    pal = []
+    for k in range(8):
+        pal += renglon(50, 100 + 16 * k, "izquierda uno dos tres cuatro %d" % k)
+        pal += renglon(310, 100 + 16 * k, "derecha cinco seis siete ocho %d" % k)
+    d = guia([raya(40, 100, 41, 140)], pal)
+    check("izquierda" in d[0] and "derecha" not in d[0],
+          "una raya al margen cita solo su columna", d[0][:120])
+    d = guia([raya(50, 106, 150, 106), raya(50, 122, 150, 122)], pal)
+    check(len(d) == 2 and all("tachado" in x for x in d),
+          "dos renglones seguidos tachados son dos tachados", str(d)[:160])
+    d = guia([raya(50, 100, 98, 112), raya(50, 112, 98, 100)], pal)
+    check(len(d) == 1 and "cruz (X)" in d[0], "una X sobre una palabra dice que es una cruz", d[0][:120])
+    d = guia([raya(400, 400, 200, 300)], pal)
+    check("subrayado" not in d[0] and "tachado" not in d[0] and "recta" in d[0],
+          "una raya en diagonal no es un subrayado", d[0][:120])
+    una = raya(400, 400, 320, 214)
+    una["trazos"][0] += [(330, 222), (320, 214), (321, 227)]
+    d = guia([una], pal)
+    check("flecha" in d[0], "una flecha de un solo trazo se reconoce", d[0][:120])
+    d = guia([raya(50, 106, 90, 106, nombre="a"),
+              dict(tipo="texto", x=300.0, y=500.0, color=R, texto="igual que alla", ref="a")], pal)
+    check("se refiere a la marca 1" in d[1], "la referencia a otra marca llega a la IA", d[1][-90:])
+    d = guia([dict(tipo="texto", x=300.0, y=500.0, color=R, texto="mal"),
+              raya(310, 495, 340, 215), raya(340, 215, 332, 226), raya(340, 215, 343, 228)], pal)
+    check(any("flecha de la marca" in x for x in d), "la nota sabe que de ella sale una flecha",
+          str(d)[-200:])
+    d = guia([raya(400, 700, 460, 700)], [])
+    check("abajo" in d[0], "sin texto cerca, dice en que parte de la hoja esta", d[0][-80:])
+    def leidas(*renglones):
+        return [(0, 0, 1, 1, p, 0, n, k) for n, r in enumerate(renglones)
+                for k, p in enumerate(r.split())]
+    bien = leidas("FACTURA B N° 0001-00023456", "2 Caja de fichas $ 1.500,00 $ 3.000,00",
+                  "el perro amarillo corre por la plaza")
+    check(ocr.sin_basura(bien) == bien, "de un escaneo no se pierde nada de lo leido")
+    check(ocr.sin_basura(leidas("ie eae eeeeoe E eeee", "Pe Pe ee SESS pe See Cee",
+                                "~ | _» mw \\e ot")) == [],
+          "lo que el OCR inventa en una foto no se cita como texto")
+    check("\ufb01" not in G._guia_pdf([{"pagina": 0, "cab": "", "det": "flecha refiere"}], 1,
+                                      595, 842)[0].get_text().replace("\ufb02", "\ufb01"),
+          "la guia se guarda sin letras pegadas")
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="autotest_lector_")
     origen = os.path.join(tmp, "manual.pdf")
@@ -2179,6 +2243,7 @@ def main():
     check(ms < 20, "medir 40 notas en cada movimiento no se siente", "%.1f ms" % ms)
 
     probar_trabas(app, tmp)
+    probar_guia()
 
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.

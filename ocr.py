@@ -181,6 +181,54 @@ def palabras(pagina):
     return leidas
 
 
+def de_imagen(pagina):
+    """True si las palabras de esta hoja se leen de la imagen."""
+    return _necesita_ocr(pagina, _propias(pagina))
+
+
+_CORTAS = set("a e o y u al de el en es la le lo me mi no se si su te tu un ya "
+              "an as at be by he in is it my of on or to up we".split())
+
+
+def _creible(palabra):
+    """True si una palabra leida de una foto parece escrita de verdad."""
+    p = palabra.strip(".,;:!?¡¿()[]{}\"'«»“”‘’…-—–*·/|_=+<>°ºª$%#&€")
+    if not p:
+        return False
+    if any(c.isdigit() for c in p):
+        return True
+    if not p.replace("-", "").replace("'", "").isalpha():
+        return False
+    if len(p) <= 2:
+        return p.lower() in _CORTAS
+    return (bool(re.search("[aeiouyáéíóúü]", p, re.I)) and not re.search(r"(.)\1\1", p, re.I)
+            and not re.search("[aeoáéó]{3}", p, re.I)
+            and (p.islower() or p.isupper() or p.istitle()))
+
+
+def sin_basura(palabras_):
+    """Saca los renglones que el lector "leyo" en un dibujo o una foto: la guia
+    los citaba como texto del documento ("ie eae eeeeoe E eeee") y la IA creia
+    que decia eso. Un renglon queda si mas de la mitad parece escrito de verdad."""
+    renglones = {}
+    for w in palabras_:
+        renglones.setdefault(tuple(w[5:7]), []).append(w[4])
+    buenos = set()
+    for k, ws in renglones.items():
+        ws = [w for w in ws if any(c.isalnum() for c in w)]    # un "$" suelto no cuenta
+        renglones[k] = ws
+        ok = [w for w in ws if _creible(w)]
+        if 2 * len(ok) >= len(ws) and any(len(w) >= 3 for w in ok):
+            buenos.add(k)
+    # En una foto casi todo es inventado: ahi un renglon de una o dos "palabras"
+    # que salieron con forma de palabra tampoco vale.
+    if sum(len(renglones[k]) for k in buenos) < 0.5 * sum(map(len, renglones.values())):
+        buenos = {k for k in buenos
+                  if sum(1 for w in renglones[k] if len(w) >= 4 and _creible(w)) >= 3
+                  and 4 * sum(map(_creible, renglones[k])) >= 3 * len(renglones[k])}
+    return [w for w in palabras_ if tuple(w[5:7]) in buenos]
+
+
 # ---------------------------------------------------------------- buscar ----
 
 def sin_tildes(texto):
