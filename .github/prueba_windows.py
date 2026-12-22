@@ -218,6 +218,8 @@ def capturas(carpeta, porciento):
     captura("ayuda")
     for w in app.winfo_children():
         if w.winfo_class() == "Toplevel":
+            w.pestanas.select(1)
+            captura("ayuda-atajos")
             w.destroy()
     app.mostrar_biblioteca(seleccionar=destino)
     captura("lista")
@@ -347,8 +349,7 @@ if __name__ == "__main__":
         for n in sorted(os.listdir(resto[0])):
             if n.endswith(".png"):
                 b = io.BytesIO()
-                Image.open(os.path.join(resto[0], n)).convert("RGB").quantize(64).save(
-                    b, "PNG", optimize=True)
+                Image.open(os.path.join(resto[0], n)).convert("RGB").save(b, "WEBP", quality=88)
                 t = base64.b64encode(b.getvalue()).decode()
                 print("@@INICIO", n)
                 for k in range(0, len(t), 4000):

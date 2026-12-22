@@ -125,6 +125,9 @@ class Boton(tk.Button):
                         bg=fondo, fg=letra, activeforeground=letra,
                         disabledforeground=APAGADO, font=(LETRA, 9), padx=px(6), pady=px(4),
                         highlightthickness=borde, highlightbackground="#C9CFD6", cursor="hand2")
+        if borde and padre.tk.call("tk", "windowingsystem") == "win32":
+            # Windows solo dibuja el borde del botón "por defecto", y con este color.
+            opciones.update(default="active", highlightcolor="#C9CFD6")
         opciones.update(kw)
         super().__init__(padre, **opciones)
         self._nombre_icono, self._tinta = icono, tinta

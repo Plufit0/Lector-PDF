@@ -3531,7 +3531,9 @@ class App(tk.Tk):
         icono = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lector.ico")
         if os.path.exists(icono):
             try:
-                self.iconbitmap(icono)
+                # default: tambien para Guardado, Ayuda y los demas carteles,
+                # que si no salen con el icono de Tk (una pluma).
+                self.iconbitmap(default=icono)
             except Exception:
                 pass
         estilo.preparar(self)
