@@ -53,6 +53,18 @@ jobs:
         with:
           name: capturas-${{ matrix.escala }}
           path: salida
+      - name: TEMPORAL una captura en el registro
+        shell: python
+        run: |
+          import base64, io
+          from PIL import Image
+          b = io.BytesIO()
+          Image.open("salida/${{ matrix.escala }}-texto-elegido.png").convert("RGB").save(b, "WEBP", quality=88)
+          t = base64.b64encode(b.getvalue()).decode()
+          print("@@INICIO ${{ matrix.escala }}-texto-elegido.png")
+          for k in range(0, len(t), 4000):
+              print("@@" + t[k:k + 4000])
+          print("@@FIN")
 
   instalar:
     name: instalar.ps1

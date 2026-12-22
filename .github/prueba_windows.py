@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 import time
+import types
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ESCALAS = (100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500)
@@ -165,6 +166,9 @@ def capturas(carpeta, porciento):
         ImageGrab.grab().save(os.path.join(carpeta, "%d-%s.png" % (porciento, nombre)))
         print("captura", nombre)
 
+    def raton(x, y):
+        return types.SimpleNamespace(x=int(x), y=int(y), state=0, delta=0)
+
     visto = app.winfo_fpixels("1i") / 0.96
     from tkinter import font as tkfont
     letra = tkfont.Font(app, font=("Segoe UI", 9)).actual("family")
@@ -175,7 +179,9 @@ def capturas(carpeta, porciento):
     v = app.visor
     v.set_modo("seleccionar")
     ws = v._palabras_pagina()
-    v._seleccionar_texto((ws[8][0] + 1, ws[8][1] + 1), (ws[13][2] - 1, ws[13][3] - 1))
+    v._click(raton(*v._a_canvas(ws[8][0] + 1, ws[8][1] + 1)))
+    v._arrastre(raton(*v._a_canvas(ws[13][2] - 1, ws[13][3] - 1)))
+    v._soltar(raton(0, 0))
     captura("texto-elegido")
     v.resaltar_seleccion()
     rojo, azul = lector.COLORES[0][1], lector.COLORES[3][1]
@@ -190,8 +196,7 @@ def capturas(carpeta, porciento):
     captura("nota-elegida")
     v._limpiar_seleccion()
     v.set_modo("texto")
-    v._click(type("E", (), dict(x=v.canvas.winfo_width() // 2,
-                                y=v.canvas.winfo_height() * 2 // 3, state=0, delta=0))())
+    v._click(raton(v.canvas.winfo_width() // 2, v.canvas.winfo_height() * 2 // 3))
     v._editor.insert("1.0", "Nota a medio escribir")
     captura("escribiendo")
     v._cerrar_editor(confirmar=True)
