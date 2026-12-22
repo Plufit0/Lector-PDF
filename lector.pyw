@@ -3766,6 +3766,7 @@ class Visor(ttk.Frame):
         memoria.borrar_borrador(self.ruta)
         self._busqueda.update(q=None, faltan=[], buscando=0)
         self._olvidar_hojas()
+        self._fotos, self._img_sel, self._provisoria = {}, [], None
 
     def cuenta_marcas(self):
         return sum(len(v) for v in self.marcas.values())

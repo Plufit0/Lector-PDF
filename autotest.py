@@ -221,6 +221,14 @@ def probar_trabas(app, tmp):
     check(d.page_count == 3 and "casillero" in d[0].get_text(), "y la guia cita lo que dice la foto")
     d.close()
 
+    # Cerrar un PDF suelta sus imagenes: antes cada uno dejaba decenas de MB
+    # ocupados y, despues de abrir varios, el programa se arrastraba.
+    viejo = v
+    app.abrir_pdf(escaneo)
+    v = app.visor
+    peor_pausa(app, [])
+    check(not viejo._hojas and not viejo._fotos, "un PDF cerrado no deja sus hojas en la memoria")
+
     # Un PDF que tumba al ayudante no deja la ventana sin hoja.
     for a in app.ayudantes:
         a._proceso.kill()
