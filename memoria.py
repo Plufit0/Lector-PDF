@@ -49,6 +49,8 @@ def _escribir(archivo, datos):
         os.makedirs(os.path.dirname(archivo), exist_ok=True)
         with open(archivo + ".tmp", "w", encoding="utf-8") as f:
             json.dump(datos, f, ensure_ascii=False, default=list)
+            f.flush()
+            os.fsync(f.fileno())    # sin esto, tras un corte de luz queda vacío
         os.replace(archivo + ".tmp", archivo)
     except (OSError, ValueError, TypeError):
         pass
@@ -91,16 +93,21 @@ def _archivo_borrador(ruta):
     return os.path.join(_carpeta(), "borradores", nombre + ".json")
 
 
-def guardar_borrador(ruta, marcas):
+def guardar_borrador(ruta, marcas, copia=None):
+    """copia: la devolución que ya se guardó de este PDF, si hay. El borrador se
+    deja para los dos: después de un corte se puede reabrir cualquiera, y lo
+    natural es reabrir la copia."""
     if not ACTIVA:
         return
-    try:
-        tamano = os.path.getsize(ruta)
-    except OSError:
-        return
-    _escribir(_archivo_borrador(ruta), {
-        "ruta": _clave(ruta), "tamano": tamano,
-        "marcas": {str(p): l for p, l in marcas.items() if l}})
+    rutas = {_clave(r): r for r in (ruta, copia) if r}
+    for clave, r in rutas.items():
+        try:
+            tamano = os.path.getsize(r)
+        except OSError:
+            continue
+        _escribir(_archivo_borrador(r), {
+            "ruta": clave, "tamano": tamano, "juntos": list(rutas),
+            "marcas": {str(p): l for p, l in marcas.items() if l}})
 
 
 def leer_borrador(ruta):
@@ -127,7 +134,10 @@ def leer_borrador(ruta):
 def borrar_borrador(ruta):
     if not ACTIVA:
         return
-    try:
-        os.remove(_archivo_borrador(ruta))
-    except OSError:
-        pass
+    datos = _leer(_archivo_borrador(ruta))
+    juntos = datos.get("juntos") if isinstance(datos, dict) else None
+    for r in [ruta] + (juntos if isinstance(juntos, list) else []):
+        try:
+            os.remove(_archivo_borrador(str(r)))
+        except OSError:
+            pass

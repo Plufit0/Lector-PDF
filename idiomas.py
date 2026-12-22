@@ -420,7 +420,7 @@ TEXTOS = {
     "dlg_borrador_titulo": {"es": "Marcas sin guardar", "en": "Unsaved marks"},
     "dlg_borrador_cuerpo": {
         "es": "La última vez el programa se cerró sin guardar.\n"
-              "Quedó una copia con %d marca(s) de este PDF.\n\n¿Recuperarla?",
+              "Quedó una copia con %d marca(s) de este PDF.\n\n¿Recuperarla? Si elegís No, se descarta.",
         "en": "Last time the program closed without saving.\n"
-              "There is a copy with %d mark(s) for this PDF.\n\nRecover it?"},
+              "There is a copy with %d mark(s) for this PDF.\n\nRecover it? If you choose No, it is discarded."},
 }

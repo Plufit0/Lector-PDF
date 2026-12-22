@@ -1787,6 +1787,11 @@ def main():
           "buscar no distingue mayusculas ni tildes", str(ocr.buscar(pal, "pagina")))
     check(ocr.buscar(pal, "página siguiente") == [(1, 2)], "y encuentra frases de varias palabras")
 
+    pal = [(0, 0, 1, 1, w, 0, r, 0) for r, w in enumerate(("La docu-", "mento queda"))]
+    pal = [w[:4] + (p,) + w[5:] for w in pal for p in w[4].split()]
+    check(ocr.buscar(pal, "documento") == [(1, 2)] and ocr.buscar(pal, "la docu") == [(0, 1)],
+          "y palabras cortadas con guion entre dos renglones", str(ocr.buscar(pal, "documento")))
+
     ocr._cache.clear()
     app.abrir_pdf(foto)
     esperar(app, 0.15)
@@ -1805,6 +1810,20 @@ def main():
     check(v.pno == 2 and "verde" in v._texto_sel, "y encuentra texto adentro de una foto",
           "pagina %d, %r" % (v.pno + 1, v._texto_sel))
     check(v.lbl_buscar.cget("text") == "1 de 1", "con la cuenta bien", v.lbl_buscar.cget("text"))
+    # Ponerse a dibujar mientras busca: no tiene que cambiar de hoja a mitad del trazo.
+    v.ir_pagina(0)
+    v._busqueda.update(aciertos=[], i=-1, faltan=[2], esperando=1)
+    v.set_modo("dibujar")
+    v._click(Evento(400, 300))
+    v._arrastre(Evento(440, 330))
+    v._leer_escaneo("verde salta")
+    v._arrastre(Evento(480, 360))
+    v._soltar(Evento(480, 360))
+    check(v.pno == 0 and len(v.marcas.get(0, [])) == 1 and not v.marcas.get(2),
+          "si uno se pone a dibujar mientras busca, el trazo queda en su hoja")
+    check(v.lbl_buscar.cget("text") == "0 de 1", "y lo encontrado se cuenta igual",
+          v.lbl_buscar.cget("text"))
+    v.set_modo("seleccionar")
     v.cerrar_busqueda()
 
     print("\n== 19. Mis marcas ==")
@@ -1826,6 +1845,16 @@ def main():
           "un clic lleva a esa marca y la deja elegida")
     v._borrar_seleccion()
     check("(2)" in v.lbl_lista.cget("text"), "la lista se actualiza sola", v.lbl_lista.cget("text"))
+    muchas = [{"tipo": "texto", "x": 50.0, "y": 10.0 + k, "color": (0, 0, 0),
+               "texto": "nota %d " % k + "palabra " * 30} for k in range(300)]
+    pocas, v.marcas[1] = v.marcas.get(1), muchas
+    v._refrescar_lista()        # la primera vez mide cada nota; despues ya lo sabe
+    t0 = time.perf_counter()
+    v._refrescar_lista()
+    seg = time.perf_counter() - t0
+    check(seg < 1.0, "con 300 marcas la lista no frena el programa", "%.2f s" % seg)
+    v.marcas[1] = pocas or []
+    v._refrescar_lista()
     v.toggle_lista()
     check(not v.lista.winfo_manager(), "y se cierra con el mismo boton")
 
@@ -1901,6 +1930,21 @@ def main():
         v.guardar()
         check(os.path.exists(recuperado) and not os.path.exists(guardado),
               "al guardar, el borrador ya no hace falta")
+        # Un corte con el cuadro de escribir abierto, ya con una copia guardada.
+        def textos(ruta):
+            return [m["texto"] for l in (memoria.leer_borrador(ruta) or {}).values() for m in l]
+        v._limpiar_seleccion()
+        v.seleccion = [0]
+        v._editar_nota_seleccionada()
+        v._editor.insert("end", " nunca")
+        esperar(app, 1.8)
+        check(textos(origen) == ["no me pierdas nunca"],
+              "el borrador incluye la nota que se esta escribiendo", str(textos(origen)))
+        check(textos(recuperado) == ["no me pierdas nunca"],
+              "y tambien se ofrece al reabrir la copia ya guardada", str(textos(recuperado)))
+        v._cerrar_editor(confirmar=False)
+        esperar(app, 1.8)
+        check(not textos(origen) and not textos(recuperado), "si se cancela la nota, se olvida")
         with open(guardado, "w") as f:
             f.write("{esto no es un borrador")
         check(memoria.leer_borrador(origen) is None, "un borrador roto no molesta")

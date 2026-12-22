@@ -191,9 +191,14 @@ def buscar(palabras_, texto):
     if not q:
         return []
     inicios, junto = [], ""
-    for w in palabras_:
+    for k, w in enumerate(palabras_):
         inicios.append(len(junto))
-        junto += sin_tildes(w[4]) + " "
+        palabra = sin_tildes(w[4])
+        # Una palabra cortada con guion al final del renglon ("docu-" / "mento")
+        # se busca entera, como la busca cualquier lector de PDF.
+        cortada = (len(palabra) > 1 and palabra[-1] in "-\u00ad" and k + 1 < len(palabras_)
+                   and palabras_[k + 1][5:7] != w[5:7])
+        junto += palabra[:-1] if cortada else palabra + " "
     salida, desde = [], 0
     import bisect
     while True:

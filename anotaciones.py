@@ -688,6 +688,10 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
 
         doc.save(salida, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_NONE)
         doc.close()
+        # Que este de verdad en el disco antes de pisar la copia anterior: si no,
+        # un corte de luz justo aca podia dejar el archivo vacio.
+        with open(salida, "rb+") as f:
+            os.fsync(f.fileno())
         # Windows no deja reemplazar un archivo que otro proceso tiene abierto.
         # Pasa cuando se guarda encima del PDF que se esta mirando: quien llama
         # tiene que cerrar su copia antes (el visor lo hace).

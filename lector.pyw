@@ -413,7 +413,9 @@ class Biblioteca(ttk.Frame):
         for col in cols:
             self.tabla.heading(col, anchor="e" if col == "tamano" else "w")
             self.tabla.heading(col, command=lambda c=col: self._ordenar_por(c))
-        self.tabla.column("nombre", width=px(620), anchor="w")
+        # El nombre se estira hasta llenar el ancho. Parte de poco: con 620, en una
+        # notebook al 150% la columna del tamano quedaba afuera de la ventana.
+        self.tabla.column("nombre", width=px(300), anchor="w")
         self.tabla.column("fecha", width=px(170), anchor="w", stretch=False)
         self.tabla.column("tamano", width=px(110), anchor="e", stretch=False)
         sb = ttk.Scrollbar(cuerpo, orient="vertical", command=self.tabla.yview)
@@ -801,17 +803,23 @@ class Visor(ttk.Frame):
         g = grupo()
         B(g, "", lambda: self.set_zoom(self.zoom / 1.2), "tip_alejar", icono="menos",
           padx=px(5)).pack(side="left")
+        self.btn_pagina = B(g, t("v_pagina"), self.zoom_pagina, "tip_pagina")
+        self.btn_pagina.pack(side="left", padx=(0, 1))
+        self.btn_ancho = B(g, t("v_ancho"), self.zoom_ancho, "tip_ancho")
+        self.btn_ancho.pack(side="left")
+        B(g, "", lambda: self.set_zoom(self.zoom * 1.2), "tip_acercar", icono="mas",
+          padx=px(5)).pack(side="left")
         # Cuanto zoom hay (100% = tamano real). Antes no habia forma de saberlo.
         self.lbl_zoom = tk.Label(g, text="", width=5, bg=estilo.BARRA, fg=estilo.TINTA,
                                  font=("Segoe UI", 9))
         self.lbl_zoom.pack(side="left")
         Globito(self.lbl_zoom, "tip_zoom")
-        B(g, "", lambda: self.set_zoom(self.zoom * 1.2), "tip_acercar", icono="mas",
-          padx=px(5)).pack(side="left")
-        self.btn_pagina = B(g, t("v_pagina"), self.zoom_pagina, "tip_pagina")
-        self.btn_pagina.pack(side="left", padx=(px(2), 1))
-        self.btn_ancho = B(g, t("v_ancho"), self.zoom_ancho, "tip_ancho")
-        self.btn_ancho.pack(side="left")
+        # Ocultar marcas: con lo demas de "ver", arriba (antes era un ojito en
+        # la barra de abajo, donde ningun programa lo pone). El texto dice lo
+        # que hace el boton; apretado queda de color, y pasa a decir "Mostrar
+        # marcas" (ver _pintar_ojo).
+        self.btn_ojo = B(g, t("ojo_ocultar"), self.toggle_ver_marcas, "tip_ojo", icono="ojo")
+        self.btn_ojo.pack(side="left", padx=(px(2), 0))
 
         g = grupo()
         B(g, "", lambda: self.ir_pagina(self.pno - 1), "tip_anterior", icono="anterior",
@@ -835,13 +843,7 @@ class Visor(ttk.Frame):
 
         g = grupo()
         self.btn_lista = B(g, t("v_lista"), self.toggle_lista, "tip_lista", icono="lista")
-        self.btn_lista.pack(side="left", padx=(0, px(2)))
-        # Ocultar marcas: con lo demas de "ver", arriba (antes era un ojito en
-        # la barra de abajo, donde ningun programa lo pone). El texto dice lo
-        # que hace el boton; apretado queda de color, y pasa a decir "Mostrar
-        # marcas" (ver _pintar_ojo).
-        self.btn_ojo = B(g, t("ojo_ocultar"), self.toggle_ver_marcas, "tip_ojo", icono="ojo")
-        self.btn_ojo.pack(side="left")
+        self.btn_lista.pack(side="left")
 
         self._reparto = None
         b.bind("<Configure>", self._acomodar_barra)
@@ -976,10 +978,17 @@ class Visor(ttk.Frame):
         if b["faltan"]:
             self.after(30, self._leer_escaneo, q)
 
+    def _no_saltar(self):
+        """El usuario se puso a hacer otra cosa mientras se leian los escaneos: lo
+        que se encuentre se suma a la cuenta, pero ya no se cambia de hoja solo.
+        Si saltaba a mitad de un trazo, el dibujo terminaba en otra hoja."""
+        if self._busqueda["esperando"]:
+            self._busqueda.update(esperando=0, i=-1)
+
     def _rotular_busqueda(self):
         b = self._busqueda
         texto = ""
-        if b["aciertos"] and b["i"] >= 0:
+        if b["aciertos"]:
             texto = t("buscar_n_de_m") % (b["i"] + 1, len(b["aciertos"]))
         elif not b["faltan"]:
             texto = t("buscar_sin_resultados")
@@ -1034,6 +1043,7 @@ class Visor(ttk.Frame):
         sb.pack(side="right", fill="y")
         self.arbol.pack(side="left", fill="both", expand=True)
         self.arbol.bind("<ButtonRelease-1>", self._clic_lista)
+        self._anchos_letra = {}     # cuanto mide cada letra (ver _refrescar_lista)
         return p
 
     def toggle_lista(self):
@@ -1054,14 +1064,20 @@ class Visor(ttk.Frame):
             return
         letra = tkfont.Font(self, font=("Segoe UI", 10))
         tope = px(ANCHO_PANEL - 85)
+        anchos = self._anchos_letra
 
         def corto(texto):
+            # Se mide cada letra una sola vez: medir la frase entera en cada
+            # recorte tardaba 10 segundos por cambio con 300 marcas.
             texto = " ".join(texto.split())[:90]
-            if letra.measure(texto) <= tope:
-                return texto
-            while texto and letra.measure(texto + "…") > tope:
-                texto = texto[:-1]
-            return texto.rstrip() + "…"
+            for c in set(texto + "…") - set(anchos):
+                anchos[c] = letra.measure(c)
+            usado = corte = 0
+            for k, c in enumerate(texto, 1):
+                usado += anchos[c]
+                if usado + anchos["…"] <= tope:
+                    corte = k
+            return texto if usado <= tope else texto[:corte].rstrip() + "…"
 
         arriba = self.arbol.yview()[0]
         self.arbol.delete(*self.arbol.get_children())
@@ -1805,6 +1821,7 @@ class Visor(ttk.Frame):
     # -------------------------------------------------------------- mouse ----
 
     def _click(self, e):
+        self._no_saltar()
         self.canvas.focus_set()
         if self._editor is not None:
             self._cerrar_editor(confirmar=True)
@@ -2018,6 +2035,7 @@ class Visor(ttk.Frame):
     # ----------------------------------------------- seleccion por area (RTS) --
 
     def _rts_inicio(self, e):
+        self._no_saltar()
         """Boton derecho: empezar el recuadro verde de seleccion por area."""
         self._cerrar_editor(confirmar=True)
         self._rts = {"desde": (e.x, e.y), "id": None}
@@ -2947,6 +2965,7 @@ class Visor(ttk.Frame):
         # original = (indice, marca) cuando se edita una nota que ya existia:
         # sirve para devolverla tal cual si se cancela, y para conservar su
         # color, su referencia y su lugar en la lista al confirmar.
+        self._no_saltar()
         self._editor_original = original
         self._editor_color = original[1]["color"] if original else self.color
         self._editor_ancho = original[1].get("ancho") if original else None
@@ -3026,6 +3045,7 @@ class Visor(ttk.Frame):
             return
         ed.edit_modified(False)     # rearmar el aviso para el proximo cambio
         self._crecer_editor()
+        self._programar_borrador()
 
     def _renglones_tk(self, texto, ancho_px):
         """Cuantos renglones parte Tk de verdad un texto en un cuadro de ese ancho.
@@ -3131,15 +3151,7 @@ class Visor(ttk.Frame):
             self._editor_original = None
             self.render(self.canvas.yview()[0])
         elif texto.strip():
-            nueva = {"tipo": "texto", "x": xy[0], "y": xy[1],
-                     "texto": texto, "color": color,
-                     "nombre": self._editor_nombre or ""}
-            if self._editor_ancla:
-                nueva["ancla"] = self._editor_ancla
-            if self._editor_ancho:
-                nueva["ancho"] = self._editor_ancho     # elegido arrastrando al crearla
-            if self._editor_cuerpo:
-                nueva["cuerpo"] = self._editor_cuerpo   # la letra elegida en el panel
+            nueva = self._nota_nueva(texto, xy, color)
             self._encajar_nota(nueva)
             self._agregar(nueva)
         self._editor_nombre = ""
@@ -3151,6 +3163,20 @@ class Visor(ttk.Frame):
             self._aplicar_cursor()
             self._pintar_botones()
         self._actualizar_pie()
+        self._programar_borrador()      # si se cancelo, el borrador no la guarda
+
+    def _nota_nueva(self, texto, xy, color):
+        """La marca de una nota recien escrita en el cuadro."""
+        nueva = {"tipo": "texto", "x": xy[0], "y": xy[1],
+                 "texto": texto, "color": color,
+                 "nombre": self._editor_nombre or ""}
+        if self._editor_ancla:
+            nueva["ancla"] = self._editor_ancla
+        if self._editor_ancho:
+            nueva["ancho"] = self._editor_ancho     # elegido arrastrando al crearla
+        if self._editor_cuerpo:
+            nueva["cuerpo"] = self._editor_cuerpo   # la letra elegida en el panel
+        return nueva
 
     # ------------------------------------------------------------ paginas ----
 
@@ -3179,7 +3205,7 @@ class Visor(ttk.Frame):
 
     # ------------------------------------------------------------- estado ----
 
-    def _firma(self):
+    def _firma(self, marcas=None):
         """Resumen del estado de las marcas, para saber si hay cambios sin guardar.
 
         Se compara el estado con el que tenia el archivo la ultima vez que se
@@ -3192,7 +3218,8 @@ class Visor(ttk.Frame):
         # el color de una nota o renombrar una marca no contaba como cambio, no
         # aparecia el asterisco y al cerrar se perdia sin avisar.
         import json
-        return json.dumps({str(p): l for p, l in self.marcas.items() if l},
+        marcas = self.marcas if marcas is None else marcas
+        return json.dumps({str(p): l for p, l in marcas.items() if l},
                           sort_keys=True, default=list, ensure_ascii=False)
 
     @property
@@ -3203,8 +3230,11 @@ class Visor(ttk.Frame):
         self.app.actualizar_titulo()
         self._actualizar_pie()
         self._refrescar_lista()
-        # El borrador se escribe un ratito despues del ultimo cambio, no en cada
-        # letra ni en cada trazo.
+        self._programar_borrador()
+
+    def _programar_borrador(self):
+        """El borrador se escribe un ratito despues del ultimo cambio, no en cada
+        letra ni en cada trazo."""
         if self._borrador is not None:
             self.after_cancel(self._borrador)
         self._borrador = self.after(1500, self._escribir_borrador)
@@ -3212,8 +3242,20 @@ class Visor(ttk.Frame):
     def _escribir_borrador(self):
         """Copia de las marcas sin guardar, por si se corta la luz (memoria.py)."""
         self._borrador = None
-        if self.sucio:
-            memoria.guardar_borrador(self.ruta, self.marcas)
+        marcas = self.marcas
+        if self._editor is not None:
+            # Con el cuadro de escribir abierto, la nota no esta en la lista (ni
+            # siquiera la que ya existia y se esta editando): se suma como va.
+            marcas = {p: list(l) for p, l in marcas.items()}
+            lista = marcas.setdefault(self.pno, [])
+            texto = self._editor.get("1.0", "end-1c").rstrip()
+            if self._editor_original is not None:
+                indice, previa = self._editor_original
+                lista.insert(indice, dict(previa, texto=texto or previa.get("texto", "")))
+            elif texto:
+                lista.append(self._nota_nueva(texto, self._editor_xy, self._editor_color))
+        if self._firma(marcas) != self.firma_guardada:
+            memoria.guardar_borrador(self.ruta, marcas, self.ruta_guardado)
         else:
             memoria.borrar_borrador(self.ruta)
 
@@ -3493,7 +3535,9 @@ class App(tk.Tk):
             except Exception:
                 pass
         estilo.preparar(self)
-        self.minsize(px(760), px(480))
+        # Que el minimo entre en la pantalla: con la letra al 150% no entraba.
+        self.minsize(min(px(760), self.winfo_screenwidth() - 40),
+                     min(px(480), self.winfo_screenheight() - 110))
 
         # Sesion nueva: el registro arranca vacio y va acumulando TODO lo que
         # falle, no solo lo ultimo. Cuando algo se rompe de verdad suelen fallar
