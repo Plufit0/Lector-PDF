@@ -427,6 +427,20 @@ def ruta_libre(carpeta, base):
 
 # =============================================================== biblioteca ==
 
+def devolucion_de(ruta):
+    """La copia con marcas más nueva que hay al lado de este PDF, o None."""
+    carpeta, nombre = os.path.split(ruta)
+    base = os.path.splitext(nombre)[0]
+    patron = re.compile(re.escape(base) + "(?:%s)" % "|".join(map(re.escape, SUFIJOS_DEVOLUCION))
+                        + r"(?:-\d+)?\.pdf$", re.IGNORECASE)
+    try:
+        with os.scandir(carpeta or ".") as it:
+            copias = [(e.stat().st_mtime, e.path) for e in it if patron.match(e.name)]
+    except OSError:
+        return None
+    return max(copias)[1] if copias else None
+
+
 class Biblioteca(ttk.Frame):
     """Pantalla inicial: los PDFs de una carpeta, el mas nuevo primero.
 
@@ -3464,6 +3478,21 @@ class Visor(ttk.Frame):
         self.render(self.canvas.yview()[0])
         self._marcar_sucio()
 
+    def avisar_copia(self, copia):
+        """El aviso de abajo, que al tocarlo abre la copia con las marcas. Se va
+        solo con el primer paso que use esa barra."""
+        texto = t("pie_hay_copia") % os.path.basename(copia)
+        if self.pno:
+            texto = t("pie_hay_copia_pagina") % (self.pno + 1) + " " + texto
+        self.pie.config(text=texto, cursor="hand2", foreground=estilo.AZUL)
+
+        def abrir(_e):
+            if str(self.pie.cget("text")) == texto and self.app._confirmar_descartar():
+                self.app.abrir_pdf(copia)
+            elif str(self.pie.cget("text")) != texto:
+                self.pie.config(cursor="", foreground=estilo.GRIS)
+        self.pie.bind("<Button-1>", abrir)
+
     def nota_sin_mouse(self):
         """Enter con la herramienta Texto: la nota se abre en el medio de lo que
         se ve y, al terminarla, queda elegida para moverla con las flechas."""
@@ -3836,7 +3865,7 @@ class Visor(ttk.Frame):
             texto = t("pie_cargando")
         else:
             texto = ""
-        self.pie.config(text=texto)
+        self.pie.config(text=texto, cursor="", foreground=estilo.GRIS)
 
     # ------------------------------------------------------------ guardar ----
 
@@ -4447,6 +4476,12 @@ class App(tk.Tk):
             visor.zoom_pagina()
         if pno and pno == visor.pno:
             visor.pie.config(text=t("pie_retomado") % (pno + 1))
+        # Abrir el original despues de haber guardado: se vuelve a la pagina
+        # donde se estaba, pero sin ninguna marca, y parece que se perdieron.
+        if visor.ruta_guardado is None and not visor.cuenta_marcas():
+            copia = devolucion_de(visor.ruta)
+            if copia:
+                visor.avisar_copia(copia)      # suma la pagina, si se retomo
 
     def _ofrecer_borrador(self, visor):
         """Marcas que quedaron sin guardar por un corte: se ofrece recuperarlas."""

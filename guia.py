@@ -176,7 +176,7 @@ def palabras_de(pagina):
     Si la hoja es un escaneo, salen del OCR (ver ocr.py)."""
     salida = []
     leidas = ocr.palabras(pagina)
-    if leidas and ocr.de_imagen(pagina):
+    if leidas and ocr.de_imagen(pagina, leidas):
         leidas = ocr.sin_basura(leidas)
     for w in leidas:
         t = _limpio(w[4])
@@ -330,7 +330,7 @@ def _se_juntan(a, b):
         return False
     ta, tb = _trazos(a), _trazos(b)
     if ta and tb and all(_plano(t) for t in ta + tb):
-        return abs((a["rect"].y0 + a["rect"].y1) - (b["rect"].y0 + b["rect"].y1)) <= 10
+        return abs((a["rect"].y0 + a["rect"].y1) - (b["rect"].y0 + b["rect"].y1)) <= 14   # 7 pt de centro a centro
     return True
 
 
@@ -609,11 +609,13 @@ def armar(marcas, palabras_por_pagina, rect_marca, hojas=None):
             cab += _t("dibujo") % (_nombre_color(g["marcas"][0]["color"]), k, "" if k == 1 else "s")
             det = None
             cruz = _cruz(g, e["pal"], can)
-            raya = None if cruz else _raya(g, e["pal"], can)
-            circ = None if cruz or raya else _circulo(g, e["pal"], can)
-            flecha = None
-            if not (cruz or raya or circ is not None):
-                flecha = _flecha(g, e["pal"]) or _flecha_de_un_trazo(g)
+            # La flecha de varios trazos va antes que la raya: una horizontal con
+            # la punta fina también es "todo acostado" y pasaba por tachado.
+            flecha = None if cruz else _flecha(g, e["pal"])
+            raya = None if cruz or flecha else _raya(g, e["pal"], can)
+            circ = None if cruz or raya or flecha else _circulo(g, e["pal"], can)
+            if not (cruz or raya or flecha or circ is not None):
+                flecha = _flecha_de_un_trazo(g)
             vert = None if cruz or raya or circ is not None or flecha else _vertical(g, e["ren"])
             tilde = None if cruz or raya or circ is not None or flecha or vert else _tilde(g, e["pal"])
             trs = _trazos(g)

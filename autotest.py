@@ -285,6 +285,8 @@ def probar_guia():
     d = guia([raya(400, 400, 200, 300)], pal)
     check("subrayado" not in d[0] and "tachado" not in d[0] and "recta" in d[0],
           "una raya en diagonal no es un subrayado", d[0][:120])
+    d = guia([raya(200, 300, 300, 300), raya(288, 296, 300, 300), raya(288, 304, 300, 300)], pal)
+    check("flecha" in d[0], "una flecha acostada con la punta fina no es un tachado", d[0][:120])
     una = raya(400, 400, 320, 214)
     una["trazos"][0] += [(330, 222), (320, 214), (321, 227)]
     d = guia([una], pal)
@@ -435,6 +437,26 @@ def probar_teclado(app, tmp):
           "con flechas y Enter se llega a la marca", str((v.pno, v.seleccion)))
     tecla(v.canvas, "<Control-l>")
     v.firma_guardada = v._firma()
+    app.mostrar_biblioteca()
+
+
+def probar_aviso_copia(app, tmp):
+    print("\n== 30. Abrir el original cuando ya hay una copia marcada ==")
+    ruta = os.path.join(tmp, "informe.pdf")
+    pdf_de_prueba(ruta)
+    marca = {0: [{"tipo": "texto", "x": 50.0, "y": 50.0, "color": (0, 0, 0), "texto": "ojo"}]}
+    copia = os.path.join(tmp, "informe-devolucion.pdf")
+    A.guardar(ruta, copia, marca)
+    app.abrir_pdf(ruta)
+    esperar(app, 0.6)
+    v = app.visor
+    check("informe-devolucion.pdf" in str(v.pie.cget("text")),
+          "al abrir el original dice donde quedaron las marcas", str(v.pie.cget("text")))
+    v.pie.event_generate("<Button-1>", when="now")
+    esperar(app, 0.6)
+    check(app.visor.ruta == copia and app.visor.cuenta_marcas() == 1,
+          "y un clic abre la copia con las marcas", app.visor.ruta)
+    check("informe" not in str(app.visor.pie.cget("text")), "en la copia no avisa nada")
     app.mostrar_biblioteca()
 
 
@@ -2373,6 +2395,7 @@ def main():
     probar_raros(app, tmp)
     probar_memoria(tmp)
     probar_teclado(app, tmp)
+    probar_aviso_copia(app, tmp)
 
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.

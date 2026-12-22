@@ -310,6 +310,10 @@ TEXTOS = {
                        "en": "Now it is called “%s”."},
     "pie_unificados": {"es": "%d dibujos unidos en uno solo (%d trazos).",
                        "en": "%d drawings merged into one (%d strokes)."},
+    "pie_hay_copia_pagina": {"es": "Seguís en la página %d.", "en": "Back on page %d."},
+    "pie_hay_copia": {
+        "es": "Tus marcas de antes están en “%s”. Clic acá para abrirla.",
+        "en": "Your earlier marks are in “%s”. Click here to open it."},
     "pie_escribiendo": {
         "es": "Escribiendo una nota  —  Esc o clic afuera para confirmar",
         "en": "Writing a note  —  Esc or click outside to confirm"},

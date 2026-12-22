@@ -181,9 +181,11 @@ def palabras(pagina):
     return leidas
 
 
-def de_imagen(pagina):
-    """True si las palabras de esta hoja se leen de la imagen."""
-    return _necesita_ocr(pagina, _propias(pagina))
+def de_imagen(pagina, palabras_):
+    """True si esas palabras salieron de leer la imagen (y no del texto propio,
+    que es exacto y no se filtra)."""
+    propias = _propias(pagina)
+    return _necesita_ocr(pagina, propias) and list(palabras_) != list(propias)
 
 
 _CORTAS = set("a e o y u al de el en es la le lo me mi no se si su te tu un ya "
