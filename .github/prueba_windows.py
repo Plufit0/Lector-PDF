@@ -280,6 +280,14 @@ def _sin_errores():
     print("OK: sin errores anotados")
 
 
+def _ayudantes():
+    """Los procesos ayudantes que hay corriendo (ver ayudante.py)."""
+    salida = subprocess.check_output(["powershell", "-NoProfile", "-Command", (
+        "Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(pythonw?|LectorPDF)[.]exe$'"
+        " -and $_.CommandLine -match 'ayudante' } | ForEach-Object { $_.Name }")], text=True)
+    return salida.split()
+
+
 def usar(carpeta, nombre, comando, completo):
     from PIL import ImageGrab
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
@@ -298,6 +306,8 @@ def usar(carpeta, nombre, comando, completo):
         subprocess.Popen(comando + ([foto] if completo else []))
     h, titulo = _ventana(r"Escaneo\.pdf.*Lector PDF" if completo else r"^Lector PDF  ")
     print("OK: abrio en %.1f s: %s" % (time.monotonic() - t0, titulo))
+    esperar_a(lambda: len(_ayudantes()) >= 2, 30, "que arranquen los dos ayudantes")
+    print("OK: ayudantes andando:", _ayudantes())
     u32.SetForegroundWindow(ctypes.c_void_p(h))
     captura("abierto")
     if completo:
@@ -336,7 +346,8 @@ def usar(carpeta, nombre, comando, completo):
         h, _ = _ventana(r"^Escaneo\.pdf", 10)
     u32.PostMessageW(ctypes.c_void_p(h), 0x10, None, None)      # la cruz de cerrar
     esperar_a(lambda: not [t for _, t in _ventanas() if "Lector PDF" in t], 15, "que cierre")
-    print("OK: cerro")
+    esperar_a(lambda: not _ayudantes(), 15, "que se vayan los ayudantes")
+    print("OK: cerro, y no quedo ningun ayudante")
     _sin_errores()
 
 

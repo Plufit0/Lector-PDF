@@ -707,6 +707,7 @@ class Visor(ttk.Frame):
         self._previa = None         # cuando preparar las hojas vecinas
         self._ultimo_dibujo = 0.0
         self._llego_algo = False
+        self._viene_rapido = True   # la ultima hoja que se espero, llego a tiempo
         self.historial = []         # para deshacer
         self._trazo = None
         self._tmp = []
@@ -1766,18 +1767,23 @@ class Visor(ttk.Frame):
             self._previa = None
         self._encargar([(hoja, k) for k in hoja.cerca_de(self._area_visible())])
         if nueva and self._falta_ver():
-            # En una seguidilla (Ctrl+rueda) no se espera: vienen mas tirones.
-            # Ni antes de que el ayudante haya abierto el PDF.
-            seguido = time.monotonic() - self._ultimo_dibujo < 0.15 or not self._llego_algo
-            fin = time.monotonic() + (0.0 if seguido else ESPERA_HOJA)
+            # En una seguidilla (Ctrl+rueda) de hojas que tardan no se espera:
+            # vienen mas tirones. Ni antes de que el ayudante haya abierto el PDF.
+            espera = ESPERA_HOJA
+            if not self._llego_algo or (not self._viene_rapido and
+                                        time.monotonic() - self._ultimo_dibujo < 0.15):
+                espera = 0.0
+            fin = time.monotonic() + espera
             for k in self._falta_ver():
                 n = self._pedidos.get((hoja.clave, k))
                 if n is not None:
                     self.app.dibujo.esperar(n, max(0.0, fin - time.monotonic()))
+            if espera:
+                self._viene_rapido = not self._falta_ver()
             if self._falta_ver():
                 self._poner_provisoria()
-                if self._aviso_carga is None:
-                    self._aviso_carga = self.after(500, self._avisar_carga)
+        if self._aviso_carga is None and self._falta_ver():
+            self._aviso_carga = self.after(500, self._avisar_carga)
         self._ultimo_dibujo = time.monotonic()
         self._hoja_lista()
 
@@ -2987,7 +2993,8 @@ class Visor(ttk.Frame):
                 return []
             self._pedir_palabras(pno, True)
             while (pno, True) in self._leyendo:
-                self.app.lectura.esperar(self._leyendo[pno, True][0], 1.0)
+                if self.app.lectura.esperar(self._leyendo[pno, True][0], 1.0):
+                    self._leyendo.pop((pno, True), None)    # si se olvido, no avisa
         return self._palabras.get(pno, [])
 
     def _pedir_palabras(self, pno, leer, al=None):
@@ -3209,7 +3216,10 @@ class Visor(ttk.Frame):
 
     def cancelar_pendientes(self):
         """Esc: abandonar lo que se estaba por atar, sin tocar nada."""
-        algo = bool(self.ancla_pendiente or self.refiriendo)
+        algo = bool(self.ancla_pendiente or self.refiriendo or self._al_leer)
+        if self._al_leer:           # tambien dejar de esperar el texto de una foto
+            self._no_esperar_texto()
+            self._marco_sel = None
         self.ancla_pendiente = None
         self.refiriendo = []
         if algo:
@@ -4208,7 +4218,7 @@ class App(tk.Tk):
                 self.after(50, self.cerrar)
 
     def destroy(self):
-        for a in self.ayudantes:
+        for a in getattr(self, "ayudantes", ()):
             a.terminar()
         super().destroy()
 
