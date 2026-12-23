@@ -294,6 +294,15 @@ def usar(carpeta, nombre, comando, completo):
     u32 = ctypes.windll.user32
     os.makedirs(carpeta, exist_ok=True)
     _, foto = documentos(os.path.join(carpeta, "pdf-" + nombre))
+    idioma = os.path.join(os.path.dirname(ERRORES), "idioma.txt")
+    if completo:
+        # La primera vez sale en el idioma de Windows (aca, ingles); los carteles
+        # que se esperan mas abajo estan en espanol.
+        os.makedirs(os.path.dirname(idioma), exist_ok=True)
+        with open(idioma, "w") as f:
+            f.write("es")
+    elif os.path.isdir(os.path.dirname(idioma)):
+        print("(ya habia datos del programa:", os.listdir(os.path.dirname(idioma)), ")")
 
     def captura(que):
         time.sleep(0.6)     # que termine de dibujarse
@@ -348,6 +357,13 @@ def usar(carpeta, nombre, comando, completo):
     esperar_a(lambda: not [t for _, t in _ventanas() if "Lector PDF" in t], 15, "que cierre")
     esperar_a(lambda: not _ayudantes(), 15, "que se vayan los ayudantes")
     print("OK: cerro, y no quedo ningun ayudante")
+    if not completo:
+        with open(idioma) as f:
+            elegido = f.read()
+        lengua = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+        if elegido != ("es" if lengua & 0x3FF == 0x0A else "en"):
+            raise SystemExit("FALLA: Windows en 0x%04x y arranco en %r" % (lengua, elegido))
+        print("OK: la primera vez arranco en el idioma de Windows:", elegido)
     _sin_errores()
 
 

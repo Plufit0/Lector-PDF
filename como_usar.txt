@@ -2,6 +2,7 @@ LECTOR PDF
 ==========
 
 Marcá cualquier PDF con dibujos, notas y resaltados, y pasáselo a una IA.
+Versión 1.1
 
 
 Cómo se usa
@@ -48,6 +49,8 @@ ELEGIR Y EDITAR
   Shift+clic / Ctrl+clic     Sumar o sacar una marca de la selección
   Ctrl+A                     Elegir todas las marcas de la página
   Doble clic / Enter         Editar la nota elegida
+  T+Enter                    Sin mouse: nota en el medio de la hoja (las
+                             flechas la mueven)
   Flechas                    Mover lo elegido (con Shift, de a 10)
   Supr                       Borrar lo elegido
   Ctrl+C                     Copiar las marcas elegidas (o el texto del PDF
@@ -72,8 +75,8 @@ VER Y MOVERSE
   Ctrl+Inicio / Ctrl+Fin     Primera y última página
   Ctrl+F                     Buscar, también en hojas escaneadas (Enter o F3:
                              el siguiente)
-  Ctrl+L                     Mis marcas: la lista de todo lo marcado; clic
-                             para ir
+  Ctrl+L                     Mis marcas: la lista de todo lo marcado; clic, o
+                             flechas y Enter, para ir
 
 ARCHIVO
   Ctrl+O                     Abrir un PDF de cualquier carpeta
@@ -84,6 +87,7 @@ ARCHIVO
   F1                         Esta ayuda
 
 
-Si aparece un cartel de error, pasáselo al agente tal cual: el detalle queda
-anotado en la carpeta LectorPDF de tus datos locales.
+Si aparece un cartel de error, avisalo en
+https://github.com/Plufit0/Lector-PDF/issues : el detalle queda anotado en la
+carpeta LectorPDF de tus datos locales.
 Esta misma ayuda está en el botón “?” del programa (F1).

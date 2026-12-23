@@ -52,7 +52,7 @@ trap {
 # carpeta instalada.
 $DEL_PROGRAMA = @("lector.pyw", "anotaciones.py", "guia.py", "ocr.py", "ayudante.py", "errores.py", "memoria.py", "estilo.py", "ayuda.py", "mano.cur",
                   "idiomas.py", "leer_devolucion.py", "lector.ico", "autotest.py",
-                  "como_usar.txt",
+                  "como_usar.txt", "prueba_marcas.py",
                   # El OCR (ver ocr.py): las letras de Tesseract en espanol e ingles.
                   "tessdata\eng.traineddata", "tessdata\spa.traineddata")
 

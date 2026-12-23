@@ -9,9 +9,12 @@ se mande va a llegar incompleta o corrida de lugar.
 
     python autotest.py
     python autotest.py trabas      (solo la parte que mide las pausas)
+    python autotest.py principal | marcas | resto      (las otras partes, para
+                                    correrlas a la vez en ventanas distintas)
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -64,6 +67,7 @@ lector.messagebox.askyesnocancel = _falso("askyesnocancel", True)
 def check(condicion, descripcion, detalle=""):
     (hechos if condicion else fallos).append(descripcion + (("  -> " + detalle) if detalle and not condicion else ""))
     print(("  OK   " if condicion else "  FALLA ") + descripcion + (("  -> " + detalle) if detalle else ""))
+    return bool(condicion)
 
 
 def check_windows(condicion, descripcion, detalle=""):
@@ -340,7 +344,7 @@ def probar_raros(app, tmp):
         aviso = ""
     except A.MarcasNoGuardadas as e:
         aviso = str(e)
-    check("pagina 8" in aviso, "una marca en una hoja que ya no existe se avisa", aviso)
+    check("página 8" in aviso, "una marca en una hoja que ya no existe se avisa", aviso)
 
     with open(chico, "rb") as f:
         antes = f.read()
@@ -460,6 +464,390 @@ def probar_aviso_copia(app, tmp):
     app.mostrar_biblioteca()
 
 
+def probar_marcas():
+    """Marcas al azar, como las hace una persona, sobre hojas de decision con
+    opciones A, B y C (prueba_marcas.py): la guia nombra la opcion que se marco o
+    dice que no esta segura; nunca otra."""
+    import prueba_marcas as P
+    print("\n== 31. Lo que se marca llega como se quiso decir ==")
+    for que, (cuenta, malas) in (("una marca", P.medir(360, "autotest")),
+                                 ("varias a la vez", P.medir_varias(90, "autotest"))):
+        total = P.tabla(cuenta)
+        n = sum(total.values())
+        check(total["mal"] == 0, "%s al azar: ninguna llega con otro sentido" % que,
+              "%d de %d" % (total["mal"], n) + (" " + str(
+                  [m for m in malas if "mal" in (m[0], m[1])][0])[:300] if total["mal"] else ""))
+        check(total["bien"] >= 0.9 * n, "%s al azar: casi todas nombran la opcion exacta" % que,
+              "%d de %d" % (total["bien"], n))
+
+    # Los casos que encontro la revision, tal como salieron.
+    import math
+    doc = pymupdf.open()
+    p = doc.new_page(width=595, height=842)
+    for k, texto in enumerate(("A) Comprar la mesa verde", "B) Pintar el tablero viejo",
+                               "C) Vender las cartas usadas")):
+        p.insert_text((100, 200 + 26 * k), texto, fontsize=11)
+        p.draw_rect(pymupdf.Rect(80, 191 + 26 * k, 90, 201 + 26 * k))
+        p.insert_text((100, 400 + 16 * k), texto, fontsize=11)
+        p.draw_rect(pymupdf.Rect(80, 391 + 16 * k, 90, 401 + 16 * k))
+    palabras = G.palabras_de(p)
+    casillas = {"casillas": {0: G.casillas_de(p)}} if hasattr(G, "casillas_de") else {}
+
+    def guia(*trazos):
+        marcas = [dict(tipo="lapiz", color=(0.88, 0.19, 0.19), grosor=2.0, trazos=[t]) for t in trazos]
+        return [e["det"] for e in G.armar({0: marcas}, {0: palabras}, A.rect_marca,
+                                          {0: pymupdf.Rect(p.rect)}, **casillas)]
+
+    def ovalo(x0, y0, x1, y1, hasta=1.0):
+        return [((x0 + x1) / 2 + (x1 - x0) / 2 * math.cos(6.283 * hasta * i / 48),
+                 (y0 + y1) / 2 + (y1 - y0) / 2 * math.sin(6.283 * hasta * i / 48)) for i in range(49)]
+
+    def recta(x0, y0, x1, y1):
+        return [(x0 + (x1 - x0) * i / 20, y0 + (y1 - y0) * i / 20 + (i % 2) * 0.5) for i in range(21)]
+
+    for hasta in (1.0, 0.94):
+        d = guia(ovalo(94, 212, 240, 232, hasta))
+        check(len(d) == 1 and "círculo" in d[0] and "tablero" in d[0] and "tachado" not in d[0],
+              "un circulo alrededor de un renglon entero es un circulo", d[0][:140])
+    ida = recta(100, 222, 230, 222) + recta(230, 224, 100, 224)
+    d = guia(ida)
+    check("tachado" in d[0] and "círculo" not in d[0], "un tachado de ida y vuelta sigue siendo tachado",
+          d[0][:140])
+    for y, que in ((228.0, "subrayado"), (226.6, "subrayado"), (222.5, "tachado"), (224.0, "tachado")):
+        d = guia(recta(100, y, 230, y))
+        otro = "tachado" if que == "subrayado" else "subrayado"
+        check(que in d[0] and otro not in d[0] and "tablero" in d[0],
+              "una raya a %.1f del renglon de 226 es un %s" % (y, que), d[0][:140])
+    for y0, paso in ((200, 26), (400, 16)):
+        tildes = [[(80, y0 + paso * k - 5), (84, y0 + paso * k), (92, y0 + paso * k - 11)]
+                  for k in (0, 1)]
+        d = guia(*tildes)
+        check(len(d) == 2 and "mesa" in d[0] and "tablero" in d[1] and "tablero" not in d[0].split(
+              "Contexto")[0], "dos tildes en casillas vecinas son dos, cada una con su opcion",
+              str(d)[:260])
+        y = y0 + 2 * paso
+        d = guia(recta(80, y - 10, 90, y), recta(90, y - 10, 80, y))
+        check(len(d) == 1 and "cruz" in d[0] and "cartas" in d[0], "una X en una casilla nombra su opcion",
+              str(d)[:200])
+    doc.close()
+
+
+def probar_fieles(app, tmp):
+    """Lo que hacia que una marca se perdiera, se corriera o no llegara."""
+    print("\n== 32. Lo marcado no se pierde por el camino ==")
+    mb, fd = lector.messagebox, lector.filedialog
+    carpeta = os.path.join(tmp, "fieles")
+    os.makedirs(carpeta)
+    ruta = os.path.join(carpeta, "hoja.pdf")
+    pdf_de_prueba(ruta)
+    copia = os.path.join(carpeta, "hoja-devolucion.pdf")
+    app.mostrar_biblioteca()
+    app.biblioteca.carpeta = carpeta
+    app.abrir_pdf(ruta)
+    esperar(app, 0.3)
+    v = app.visor
+    v.zoom_ancho()
+    app.update()
+
+    def ev(px, py):
+        cx, cy = v._a_canvas(px, py)
+        return Evento(int(cx - v.canvas.canvasx(0)), int(cy - v.canvas.canvasy(0)))
+
+    def clic(px, py):
+        v._click(ev(px, py))
+        v._soltar(ev(px, py))
+        app.update()
+
+    # --- dos notas en renglones vecinos
+    v.set_modo("texto")
+    clic(200, 130)
+    v._editor.insert("1.0", "no")
+    v._cerrar_editor(confirmar=True)
+    v.set_modo("texto")
+    clic(200, 156)
+    v._editor.insert("end-1c", "si, esta")
+    v._cerrar_editor(confirmar=True)
+    textos = [m["texto"] for m in v.marcas.get(0, [])]
+    check(textos == ["no", "si, esta"], "dos notas en renglones vecinos son dos notas", str(textos))
+    r = A.rect_marca(v.marcas[0][0])
+    check(abs((r.y0 + r.y1) / 2 - 130) < 3, "la nota queda a la altura del clic",
+          "centro en %.1f" % ((r.y0 + r.y1) / 2))
+    v.set_modo("texto")
+    clic(205, 130)
+    check(v._editor is not None and v._editor.get("1.0", "end-1c") == "no",
+          "y un clic encima de una nota la sigue reabriendo")
+
+    # --- la rueda con una nota abierta
+    v.zoom_pagina()
+    app.update()
+    if v._editor is None:
+        v.set_modo("texto")
+        clic(300, 400)
+    antes = v.pno
+    for _ in range(6):
+        v._ultimo_salto = (0, 0)
+        v._rueda(Evento(200, 200, delta=-120))
+        app.update()
+        time.sleep(0.12)
+    check(v.pno == antes and v._editor is not None,
+          "la rueda con una nota abierta no cambia de hoja ni la cierra",
+          "hoja %d, nota %s" % (v.pno + 1, "abierta" if v._editor else "cerrada"))
+    v._cerrar_editor(confirmar=True)
+    v.ir_pagina(0)
+
+    # --- el temblor de la mano
+    v.set_modo("seleccionar")
+    v._limpiar_seleccion()
+    x0, y0 = v.marcas[0][-1]["x"], v.marcas[0][-1]["y"]
+    r = A.rect_marca(v.marcas[0][-1])
+    e = ev((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
+    v._click(e)
+    v._arrastre(Evento(e.x + 1, e.y + 1))
+    v._soltar(Evento(e.x + 1, e.y + 1))
+    m = v.marcas[0][-1]
+    check(v.seleccion == [len(v.marcas[0]) - 1] and (m["x"], m["y"]) == (x0, y0), "un temblor de un pixel no mueve la marca",
+          str((v.seleccion, m["x"] - x0, m["y"] - y0)))
+    foto = v.canvas.find_withtag("seleccion")
+    check(any(v.canvas.type(i) == "image" for i in foto)
+          and not any(v.canvas.type(i) == "rectangle" and v.canvas.itemcget(i, "fill")
+                  and v.canvas.coords(i)[0] < v.canvas.canvasx(e.x) < v.canvas.coords(i)[2]
+                  and v.canvas.coords(i)[1] < v.canvas.canvasy(e.y) < v.canvas.coords(i)[3]
+                  for i in foto),
+          "lo elegido se tine sin tapar el texto de abajo")
+    v._click(e)
+    v._arrastre(Evento(e.x + 5, e.y))
+    v._arrastre(Evento(e.x + 20, e.y))
+    v._soltar(Evento(e.x + 20, e.y))
+    m = v.marcas[0][-1]
+    check(abs((m["x"] - x0) * v.zoom - 20) < 1.5, "y arrastrarla la lleva justo hasta el mouse",
+          "%.1f px" % ((m["x"] - x0) * v.zoom))
+
+    # --- copiar el archivo
+    copiados, copiar = [], lector.copiar_archivo
+    anda = [True]
+
+    def copiar_falso(ruta_copia):
+        copiados.append(ruta_copia)
+        return anda[0]
+    lector.copiar_archivo = copiar_falso
+    pedir = fd.asksaveasfilename
+    elegidos = [copia]
+    fd.asksaveasfilename = lambda **kw: elegidos.pop(0) if elegidos else ""
+
+    def notas_en(archivo):
+        d, marcas = A.abrir_para_editar(archivo)
+        d.close()
+        return [mk.get("texto") for n in sorted(marcas) for mk in marcas[n]]
+    try:
+        v.guardar()
+        v.set_modo("texto")
+        clic(200, 560)
+        v._editor.insert("1.0", "la ultima")
+        v._copiar_archivo_guardado()
+        check(copiados == [copia] and "la ultima" in notas_en(copia) and not v.sucio,
+              "copiar el archivo guarda antes lo que falta, tambien la nota abierta", str(notas_en(copia)))
+        v._agregar({"tipo": "texto", "x": 50.0, "y": 700.0, "color": (0, 0, 0), "texto": "otra"})
+        guardar_en, v._guardar_en = v._guardar_en, _reventar
+        del copiados[:]
+        v._copiar_archivo_guardado()
+        v._guardar_en = guardar_en
+        check(not copiados and dialogos and dialogos.pop().startswith("showerror"),
+              "si no se pudo guardar, no copia la version de antes")
+        anda[0] = False
+        v._copiar_archivo_guardado()
+        check("No se pudo copiar" in str(v.pie.cget("text")) and carpeta in str(v.pie.cget("text")),
+              "si la copia falla lo dice", str(v.pie.cget("text")))
+
+        # --- otro programa cambio la copia
+        def tocar(archivo):
+            d = pymupdf.open(archivo)
+            nota = d[d.page_count - 1].add_text_annot((300, 300), "de otro")
+            nota.set_info(title="Ana")
+            d.saveIncr()
+            d.close()
+        tocar(copia)
+        v._agregar({"tipo": "texto", "x": 50.0, "y": 740.0, "color": (0, 0, 0), "texto": "una mas"})
+        preguntas, preguntar = [], mb.askyesnocancel
+        respuesta = [None]
+        mb.askyesnocancel = lambda *a, **kw: preguntas.append(a[0]) or respuesta[0]
+        antes = os.stat(copia).st_mtime_ns
+        v.guardar()
+        check(len(preguntas) == 1 and os.stat(copia).st_mtime_ns == antes and v.sucio,
+              "si otro programa cambio la copia, pregunta antes de guardar encima", str(preguntas))
+        respuesta[0] = True
+        otra = os.path.join(carpeta, "hoja-otra.pdf")
+        elegidos[:] = [otra]
+        v.guardar()
+        check(os.path.exists(otra) and os.stat(copia).st_mtime_ns == antes and v.ruta_guardado == otra,
+              "y deja guardar con otro nombre sin tocar la cambiada")
+        del preguntas[:]
+        v._agregar({"tipo": "texto", "x": 50.0, "y": 770.0, "color": (0, 0, 0), "texto": "y otra"})
+        v.guardar()
+        check(not preguntas and not v.sucio, "lo que guardo este programa no cuenta como cambio")
+        mb.askyesnocancel = preguntar
+
+        # --- volver a la lista
+        app.volver_biblioteca()
+        esperar(app, 0.3)
+        check(app.biblioteca._ruta_elegida() == otra, "al volver a la lista queda elegida la copia guardada",
+              str(app.biblioteca._ruta_elegida()))
+
+        # --- guardar como, desde la copia, encima del original
+        app.abrir_pdf(copia)
+        esperar(app, 0.3)
+        with open(ruta, "rb") as f:
+            original = f.read()
+        n = len(dialogos)
+        elegidos[:] = [ruta]
+        app.visor.guardar(como=True)
+        with open(ruta, "rb") as f:
+            check(f.read() == original and any(d.startswith("showwarning: Ese es el original")
+                                               for d in dialogos[n:]),
+                  "guardar la copia con el nombre del original no lo pisa")
+        elegidos[:] = [otra]
+        app.visor.guardar(como=True)
+        check(A.misma_ruta(app.visor.ruta_guardado, otra), "encima de otra copia con marcas si se puede")
+        app.visor.firma_guardada = app.visor._firma()
+        app.mostrar_biblioteca()
+    finally:
+        fd.asksaveasfilename = pedir
+        lector.copiar_archivo = copiar
+
+    # --- la respuesta de otra persona
+    base, con = os.path.join(carpeta, "charla.pdf"), os.path.join(carpeta, "charla-devolucion.pdf")
+    pdf_de_prueba(base)
+    A.guardar(base, con, {0: [{"tipo": "texto", "x": 100.0, "y": 200.0, "color": (1, 0, 0), "texto": "ojo"}]})
+    d = pymupdf.open(con)
+    hoja = [p for p in d if any(a.info["title"] == A.AUTOR and a.info["content"] == "ojo"
+                                for a in p.annots())][0]
+    colgar = [a.xref for a in hoja.annots() if a.info["content"] == "ojo"][0]
+    for quien, texto in (("Ana", "de acuerdo"), ("Beto", "yo tambien")):
+        a = hoja.add_text_annot((300, 200), texto)
+        a.set_info(title=quien)
+        a.update()
+        d.xref_set_key(a.xref, "IRT", "%d 0 R" % colgar)
+        colgar = a.xref
+    d.saveIncr()
+    d.close()
+    for vuelta in (1, 2):
+        d, marcas = A.abrir_para_editar(con)
+        d.close()
+        A.guardar(con, con, marcas)
+    d = pymupdf.open(con)
+    por_xref = {a.xref: a.info["content"] for p in d for a in p.annots()}
+    cuelga = {}
+    for x, texto in por_xref.items():
+        clase, valor = d.xref_get_key(x, "IRT")
+        if texto in ("de acuerdo", "yo tambien"):
+            cuelga[texto] = por_xref.get(int(valor.split()[0])) if clase == "xref" else None
+    d.close()
+    check(cuelga == {"de acuerdo": "ojo", "yo tambien": "de acuerdo"},
+          "las respuestas de otra persona siguen ahi despues de guardar", str(cuelga))
+    A.guardar(con, con, {})
+    d = pymupdf.open(con)
+    quedan = {a.info["content"] for p in d for a in p.annots()}
+    d.close()
+    check(quedan >= {"de acuerdo", "yo tambien"}, "y tambien si se borra la marca que contestaban", str(quedan))
+
+    # --- una foto o una pagina web con nombre .pdf (aparte: antes cerraba el programa)
+    foto = os.path.join(carpeta, "foto.pdf")
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 30))
+    pix.clear_with(200)
+    falsos = {"png": pix.tobytes("png"), "jpg": pix.tobytes("jpg"),
+              "html": b"<!DOCTYPE html><html><body><p>Hola</p></body></html>", "texto": b"hola que tal"}
+    for que, bytes_ in falsos.items():
+        with open(foto, "wb") as f:
+            f.write(bytes_)
+        r = subprocess.run([sys.executable, "-X", "utf8", "-c",
+                            "import sys; sys.path.insert(0, sys.argv[1]); import anotaciones as A\n"
+                            "try: A.abrir_para_editar(sys.argv[2])\n"
+                            "except Exception as e: print(type(e).__name__)", AQUI, foto],
+                           capture_output=True, text=True, timeout=60)
+        if not check(r.stdout.strip() == "NoEsPDF", "un %s con nombre .pdf no cierra el programa" % que,
+                     "salida %r, codigo %s" % (r.stdout.strip(), r.returncode)):
+            return
+    n = len(dialogos)
+    app.abrir_pdf(foto)
+    check(app.visor is None and len(dialogos) == n + 1 and "no es un PDF" in dialogos[-1],
+          "y el cartel dice que no es un PDF", str(dialogos[n:]))
+
+    # --- el idioma la primera vez
+    import idiomas
+    antes = idiomas.idioma_actual(), os.environ.get("LOCALAPPDATA"), idiomas._idioma_del_sistema
+    try:
+        for que, previo, sistema, quiere in (
+                ("la primera vez, el idioma de Windows", None, "en", "en"),
+                ("a quien ya lo usaba no se le cambia", ("carpeta.txt", "x"), "en", "es"),
+                ("y el que eligio a mano manda", ("idioma.txt", "es"), "en", "es")):
+            datos = tempfile.mkdtemp(dir=tmp)
+            os.environ["LOCALAPPDATA"] = datos
+            if previo:
+                os.makedirs(os.path.join(datos, "LectorPDF"))
+                with open(os.path.join(datos, "LectorPDF", previo[0]), "w") as f:
+                    f.write(previo[1])
+            idiomas._idioma = "es"
+            idiomas._idioma_del_sistema = lambda s=sistema: s
+            una = idiomas.cargar_idioma_guardado()
+            idiomas._idioma = "es"
+            check((una, idiomas.cargar_idioma_guardado()) == (quiere, quiere), que, una)
+    finally:
+        idiomas._idioma_del_sistema = antes[2]
+        if antes[1] is None:
+            os.environ.pop("LOCALAPPDATA", None)
+        else:
+            os.environ["LOCALAPPDATA"] = antes[1]
+        idiomas._idioma = antes[0]
+
+    # --- todo en ingles, sin restos de espanol
+    vistos = []
+
+    def recorrer(w):
+        for hijo in w.winfo_children():
+            try:
+                vistos.append(str(hijo.cget("text")))
+            except Exception:
+                pass
+            recorrer(hijo)
+    vacia = os.path.join(tmp, "vacia")
+    os.makedirs(vacia)
+    try:
+        idiomas.set_idioma("en", persistir=False)
+        app.biblioteca.destroy()
+        app.biblioteca = None
+        app.mostrar_biblioteca()
+        app.biblioteca.carpeta = vacia
+        app.biblioteca.refrescar()
+        esperar(app, 0.4)
+        recorrer(app.biblioteca)
+        check(any("Open file" in x and "no PDFs" in x for x in vistos),
+              "una carpeta vacia dice que hacer", str([x for x in vistos if "PDF" in x]))
+        app.abrir_pdf(ruta)
+        esperar(app, 0.3)
+        recorrer(app.visor)
+        app.visor._agregar({"tipo": "lapiz", "color": (1, 0, 0), "grosor": 2.0,
+                            "trazos": [[(50, 50), (80, 80)]]})
+        vistos.append(A.nombre_por_defecto("lapiz", 0, 1))
+        app.visor.firma_guardada = app.visor._firma()
+        vistos = [re.sub("“.*?”", "", x) for x in vistos if x != "Español"]     # el boton y los nombres
+        restos = [x for x in vistos if re.search(
+            r"[áéíóúñ¿¡]|\b(de|la|el|los|una?|hoja|nota|dibujo|guardar|marcas?|abrir|carpeta)\b", x, re.I)]
+        check(not restos, "en ingles no quedan restos de espanol", str(restos)[:300])
+    finally:
+        idiomas._idioma = antes[0]
+        app.mostrar_biblioteca()
+        app.biblioteca.destroy()
+        app.biblioteca = None
+        app.mostrar_biblioteca()
+    import ayuda
+    import errores
+    check("Versión " + errores.VERSION in ayuda.como_texto("es") and errores.AVISOS in ayuda.como_texto("es"),
+          "la ayuda dice la version y donde avisar un error")
+
+
+def _reventar(*_a):
+    raise OSError("disco lleno")
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="autotest_lector_")
     origen = os.path.join(tmp, "manual.pdf")
@@ -468,10 +856,35 @@ def main():
     print("\n== 1. Abrir el programa y el PDF ==")
     app = lector.App()
     app.update()
-    if sys.argv[1:] == ["trabas"]:
+    partes = sys.argv[1:] or ["principal", "trabas", "marcas", "resto"]
+    if "principal" in partes:
+        probar_principal(app, tmp, origen)
+    if "trabas" in partes:
         probar_trabas(app, tmp)
-        app.destroy()
-        return resumen(tmp)
+    if "marcas" in partes:
+        probar_marcas()
+    if "resto" in partes:
+        probar_guia()
+        probar_raros(app, tmp)
+        probar_memoria(tmp)
+        probar_teclado(app, tmp)
+        probar_aviso_copia(app, tmp)
+        probar_fieles(app, tmp)
+
+    print("\n== 16. Sin dialogos inesperados ==")
+    # Los que la propia prueba provoca a proposito no cuentan.
+    esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar",
+                 "askyesno: Marcas sin guardar", "showwarning: Ese es el original")
+    inesperados = [d for d in dialogos if not d.startswith(esperados)]
+    check(not inesperados, "el programa no tuvo que mostrar ningun error por su cuenta",
+          " || ".join(inesperados)[:300])
+
+    app.destroy()
+    return resumen(tmp)
+
+
+def probar_principal(app, tmp, origen):
+    """El recorrido entero: abrir, marcar, guardar, reabrir y leer lo guardado."""
     app.abrir_pdf(origen)
     esperar(app, 0.15)      # que ya haya corrido el "hoja entera" del arranque
     v = app.visor
@@ -2389,24 +2802,6 @@ def main():
         A.rect_marca(mk)
     ms = (time.perf_counter() - t0) * 1000
     check(ms < 20, "medir 40 notas en cada movimiento no se siente", "%.1f ms" % ms)
-
-    probar_trabas(app, tmp)
-    probar_guia()
-    probar_raros(app, tmp)
-    probar_memoria(tmp)
-    probar_teclado(app, tmp)
-    probar_aviso_copia(app, tmp)
-
-    print("\n== 16. Sin dialogos inesperados ==")
-    # Los que la propia prueba provoca a proposito no cuentan.
-    esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar",
-                 "askyesno: Marcas sin guardar", "showwarning: Ese es el original")
-    inesperados = [d for d in dialogos if not d.startswith(esperados)]
-    check(not inesperados, "el programa no tuvo que mostrar ningun error por su cuenta",
-          " || ".join(inesperados)[:300])
-
-    app.destroy()
-    return resumen(tmp)
 
 
 def resumen(tmp):
