@@ -78,6 +78,7 @@ def check_windows(condicion, descripcion, detalle=""):
         print("  (salteada, es de Windows) " + descripcion)
 
 
+CARTEL_GUARDADO = lector.DialogoGuardado     # probar_principal lo reemplaza
 COLOR_VERDE = (0.18, 0.62, 0.27)
 
 
@@ -529,6 +530,29 @@ def probar_marcas():
         d = guia(recta(80, y - 10, 90, y), recta(90, y - 10, 80, y))
         check(len(d) == 1 and "cruz" in d[0] and "cartas" in d[0], "una X en una casilla nombra su opcion",
               str(d)[:200])
+    d = guia(recta(100, 225.4, 230, 225.4))
+    check("no es seguro" in d[0] and "tablero" in d[0],
+          "una raya justo sobre la linea de base: dice que no sabe si tacha o subraya", d[0][:200])
+    d = guia(ovalo(76, 187, 95, 205, 0.8), recta(100, 228, 230, 228))
+    check(len(d) == 2 and "mesa" in d[0] and "subrayado" in d[1] and "tablero" in d[1],
+          "un circulo a medio cerrar en una casilla no se mezcla con la marca de abajo", str(d)[:300])
+    # Opciones en un mismo renglon, con las marcas casi tocandose.
+    x = 100
+    for texto in ("A) Traer", "B) Dejar", "C) Ir"):
+        p.insert_text((x, 600), texto, fontsize=11)
+        x += pymupdf.get_text_length(texto, "helv", 11) + 19
+    palabras = G.palabras_de(p)
+    fin = [max(w[0].x1 for w in palabras if w[1] == t) for t in ("Traer", "Dejar", "Ir")]
+    d = guia(recta(98, 596, fin[0] + 4, 596), recta(fin[0] + 15, 596, fin[1] + 4, 596))
+    check(len(d) == 2 and any("Traer" in x and "Dejar" not in x for x in d)
+          and any("Dejar" in x and "Traer" not in x for x in d),
+          "tachar dos opciones seguidas de un renglon son dos tachados", str(d)[:300])
+    d = guia(recta(98, 596, fin[0], 596), recta(99, 597, fin[0], 595))
+    check(len(d) == 1 and "tachado" in d[0], "y repasar el mismo sigue siendo uno", str(d)[:200])
+    x = fin[1] + 3
+    d = guia([(x - 3, 596), (x, 601), (x + 9, 587)])
+    check("no está claro" in d[0] and "Dejar" in d[0] and "Ir" in d[0],
+          "una tilde entre dos opciones pegadas no elige una", d[0][:250])
     doc.close()
 
 
@@ -608,12 +632,13 @@ def probar_fieles(app, tmp):
     check(v.seleccion == [len(v.marcas[0]) - 1] and (m["x"], m["y"]) == (x0, y0), "un temblor de un pixel no mueve la marca",
           str((v.seleccion, m["x"] - x0, m["y"] - y0)))
     foto = v.canvas.find_withtag("seleccion")
-    check(any(v.canvas.type(i) == "image" for i in foto)
+    check(any(v.canvas.type(i) == "rectangle" and v.canvas.itemcget(i, "dash") for i in foto)
+          and not any(v.canvas.type(i) == "image" for i in foto)
           and not any(v.canvas.type(i) == "rectangle" and v.canvas.itemcget(i, "fill")
                   and v.canvas.coords(i)[0] < v.canvas.canvasx(e.x) < v.canvas.coords(i)[2]
                   and v.canvas.coords(i)[1] < v.canvas.canvasy(e.y) < v.canvas.coords(i)[3]
                   for i in foto),
-          "lo elegido se tine sin tapar el texto de abajo")
+          "lo elegido lleva solo el recuadro punteado, sin un bloque de color encima")
     v._click(e)
     v._arrastre(Evento(e.x + 5, e.y))
     v._arrastre(Evento(e.x + 20, e.y))
@@ -821,9 +846,36 @@ def probar_fieles(app, tmp):
         recorrer(app.biblioteca)
         check(any("Open file" in x and "no PDFs" in x for x in vistos),
               "una carpeta vacia dice que hacer", str([x for x in vistos if "PDF" in x]))
+        b, elegidas = app.biblioteca, []
+        b.elegir_carpeta = lambda: elegidas.append(1)
+        b._boton_principal()
+        check(b.principal.cget("text") == "Change folder…" and (b.principal.invoke(), elegidas)[1] == [1],
+              "con la carpeta vacia, el boton azul lleva a cambiarla", b.principal.cget("text"))
+        del b.elegir_carpeta
+        b.carpeta = carpeta
+        b.refrescar()
+        esperar(app, 0.3)
+        b.filtro.set("nada se llama asi")
+        recorrer(b)
+        check(b.principal.cget("text") == "Clear the filter" and "Clear the filter" in b.vacio.cget("text"),
+              "con el filtro sin resultados, ofrece quitarlo", b.principal.cget("text"))
+        b.principal.invoke()
+        check(b.archivos and b.principal.cget("text") == "Open", "y al quitarlo vuelve a decir Abrir",
+              b.principal.cget("text"))
+        fechas = [b.tabla.item(i, "values")[1] for i in b.tabla.get_children()]
+        check(fechas and all(re.match(r"\d{4}-\d\d-\d\d ", x) for x in fechas),
+              "la fecha en ingles no lleva el dia primero", str(fechas[:1]))
         app.abrir_pdf(ruta)
         esperar(app, 0.3)
         recorrer(app.visor)
+        # El guardado incompleto: marcas de una hoja que ya no esta.
+        try:
+            A.guardar(ruta, os.path.join(carpeta, "corta.pdf"), {9: [
+                {"tipo": "texto", "x": 9.0, "y": 9.0, "color": (1, 0, 0), "texto": "x"}]})
+        except A.MarcasNoGuardadas as err:
+            vistos += [str(err), lector.t("dlg_incompleto_titulo"), lector.t("dlg_incompleto_cuerpo")] + err.fallos
+        check("page 10, note-p10-1: the PDF no longer has that page" in vistos,
+              "el aviso de guardado incompleto sale en ingles", str(vistos[-1:]))
         app.visor._agregar({"tipo": "lapiz", "color": (1, 0, 0), "grosor": 2.0,
                             "trazos": [[(50, 50), (80, 80)]]})
         vistos.append(A.nombre_por_defecto("lapiz", 0, 1))
@@ -842,6 +894,444 @@ def probar_fieles(app, tmp):
     import errores
     check("Versión " + errores.VERSION in ayuda.como_texto("es") and errores.AVISOS in ayuda.como_texto("es"),
           "la ayuda dice la version y donde avisar un error")
+    leeme = os.path.join(AQUI, "README.md")
+    if os.path.exists(leeme):           # en la carpeta instalada no viaja
+        with open(leeme, encoding="utf-8") as f:
+            es, en = f.read().split("## 🇺🇸 English")
+        for que, parte, dice in (("espanol", es, ("Windows de 64 bits", "No usa internet: nada sale de tu PC")),
+                                 ("ingles", en, ("64-bit Windows", "nothing leaves your PC"))):
+            arriba = parte.split("<img")[1]         # entre el cartel y la primera captura
+            check(all(x in arriba for x in dice), "el README en %s dice arriba para que PC es y que no usa "
+                  "internet" % que)
+        check([es.count(x) for x in ("\n### ", "\n| ", "\n- **")] == [
+            en.count(x) for x in ("\n### ", "\n| ", "\n- **")], "y en ingles tiene las mismas partes")
+
+
+def probar_lo_que_llega():
+    """Lo que encontro la busqueda nueva: hojas escaneadas torcidas, dos columnas,
+    tablas, flechas a una nota, letra a mano, dibujos pegados."""
+    import io
+    import math
+    from PIL import Image
+    print("\n== 33. Escaneos torcidos, columnas, tablas y dibujos pegados ==")
+    R = (0.88, 0.19, 0.19)
+
+    def lapiz(*trazos, **kw):
+        return [dict(tipo="lapiz", color=kw.get("color", R), grosor=2.0, trazos=[t]) for t in trazos]
+
+    def nota(x, y, texto, **kw):
+        return [dict(tipo="texto", x=float(x), y=float(y), texto=texto, color=R, **kw)]
+
+    def recta(*puntos):
+        salida = []
+        for a, b in zip(puntos, puntos[1:]):
+            n = max(2, int(math.dist(a, b) / 3))
+            salida += [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n + (i % 2) * 0.4)
+                       for i in range(n)]
+        return salida + [puntos[-1]]
+
+    def flecha(cola, punta):
+        a = math.atan2(cola[1] - punta[1], cola[0] - punta[0])
+        p, q = [(punta[0] + 10 * math.cos(a + s), punta[1] + 10 * math.sin(a + s)) for s in (0.5, -0.5)]
+        return lapiz(recta(cola, punta), recta(p, punta), recta(punta, q))
+
+    opciones = ("A) Comprar la mesa verde", "B) Pintar el tablero viejo", "C) Vender las cartas usadas",
+                "D) Esperar hasta el lunes")
+
+    def hoja(paso=26, textos=opciones, letra=11):
+        doc = pymupdf.open()
+        p = doc.new_page(width=595, height=842)
+        p.insert_text((100, 150), "1. ¿Qué hacemos con el juego?", fontsize=13)
+        for k, texto in enumerate(textos):
+            p.insert_text((100, 190 + paso * k), texto, fontsize=letra)
+        return doc, p
+
+    def guia(p, marcas):
+        return [e["det"] for e in G.armar({0: marcas}, {0: G.palabras_de(p)}, A.rect_marca,
+                                          {0: pymupdf.Rect(p.rect)}, {0: G.casillas_de(p)})]
+
+    # --- una foto torcida: las palabras de cada punta estaban corridas un renglon
+    largas = ("A) Comprar la mesa verde antes de que termine el mes con plata",
+              "B) Pintar el tablero viejo y dejarlo secar toda la noche afuera",
+              "C) Vender las cartas usadas a los chicos del club de la esquina",
+              "D) Esperar hasta el lunes y volver a hablar con todo el grupo")
+    doc, p = hoja(18, largas, 12)
+    donde = {t: p.search_for(t)[0] for t in ("mesa", "noche", "cartas", "lunes")}
+    pix = p.get_pixmap(dpi=200)
+    foto = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    for grados in (0, 2):
+        b = io.BytesIO()
+        foto.rotate(grados, Image.BICUBIC, fillcolor=(250, 250, 246)).save(b, "JPEG", quality=85)
+        scan = pymupdf.open()
+        q = scan.new_page(width=595, height=842)
+        q.insert_image(q.rect, stream=b.getvalue())
+        c, s = math.cos(math.radians(grados)), math.sin(math.radians(grados))
+
+        def en_foto(t):
+            return [(297.5 + (x - 297.5) * c + (y - 421) * s, 421 - (x - 297.5) * s + (y - 421) * c)
+                    for x, y in t]
+        marcas = []
+        for k, t in enumerate(("mesa", "noche", "cartas", "lunes")):
+            y = 190 + 18 * k + (2.5 if k % 2 == 0 else -3.5)
+            marcas += lapiz(en_foto(recta((donde[t].x0, y), (donde[t].x1, y))))
+        d = " ".join(guia(q, marcas))
+        check(all(re.search(como + r'\): <b>"%s"' % t, d) for t, como in (
+            ("mesa", "subrayado"), ("noche", "tachado"), ("cartas", "subrayado"), ("lunes", "tachado"))),
+            "escaneo torcido %d grados: cada subrayado y cada tachado, con su palabra" % grados,
+            re.sub("<[^>]+>", "", d)[:330])
+        d = guia(q, lapiz(en_foto([(80, 219), (84, 226), (92, 214)])))
+        check("Vender" in d[0] and "Pintar" not in d[0] and "Esperar" not in d[0],
+              "y una tilde al margen nombra la opcion de su renglon", d[0][:200])
+        scan.close()
+
+    # --- dibujos pegados del mismo color
+    doc, p = hoja()
+    mesa, tablero = p.search_for("mesa")[0], p.search_for("tablero")[0]
+    tacha = recta((mesa.x0, 186.5), (mesa.x1, 186.5))
+    d = guia(p, lapiz(tacha) + flecha((mesa.x1 + 2, 183), (mesa.x1 + 110, 156)) + nota(mesa.x1 + 114, 146, "silla"))
+    check(any("tachado" in x and "mesa" in x for x in d) and any("apunta a la nota" in x and "silla" in x for x in d),
+          "tachar una palabra y sacarle una flecha a la correccion: llegan las dos cosas", str(d)[:300])
+    d = guia(p, lapiz(recta((tablero.x0, 212.5), (tablero.x1, 212.5)))
+             + flecha((tablero.x0 + 10, 296), (tablero.x0 + 15, 222)))
+    check(any("tachado" in x and "tablero" in x for x in d) and any("apunta a" in x and "tablero" in x for x in d),
+          "una flecha que llega a algo tachado no se come el tachado", str(d)[:300])
+    d = guia(p, lapiz(recta((100, 212.5), (235, 212.5)), recta((94, 204), (94, 246))))
+    check(any("tachado" in x for x in d) and any("raya vertical" in x and "cartas" in x for x in d),
+          "un renglon tachado y una raya al margen son dos marcas", str(d)[:300])
+    d = guia(p, flecha((235, 190), (270, 212)) + nota(274, 204, "¿cuál mesa?"))
+    check("apunta a la nota" in d[0] and "La flecha de la marca 1 apunta a esta nota" in d[1],
+          "una flecha hacia una nota propia apunta a la nota y no al texto que quedo cerca", str(d)[:300])
+    d = guia(p, lapiz(recta((250, 186), (330, 186)), recta((258, 180), (250, 186)), recta((250, 186), (258, 192)),
+                      recta((322, 180), (330, 186)), recta((330, 186), (322, 192))))
+    check(len(d) == 1 and "apunta a" not in d[0], "una flecha con dos puntas no apunta a un solo lado", d[0][:160])
+    for letra, trazos in (("T", (recta((250, 170), (250, 200)), recta((242, 170), (259, 170)))),
+                          ("i", (recta((250, 176), (250, 204)), recta((250, 168), (250, 171)))),
+                          ("!", (recta((250, 165), (250, 193)), recta((250, 198), (251, 201))))):
+        d = guia(p, lapiz(*trazos))
+        check(len(d) == 1 and "flecha" not in d[0], "una %s escrita a mano no es una flecha" % letra, d[0][:160])
+    doc, p = hoja(22)
+    d = guia(p, lapiz([(84, 182), (87, 179), (90, 182), (84, 190), (91, 190)], [(84, 205), (87, 201), (87, 213)],
+                      [(84, 223), (90, 223), (87, 228), (90, 231), (87, 234), (84, 233)]))
+    check(len(d) == 3 and all(t in x for t, x in zip(("mesa", "tablero", "cartas"), d)),
+          "un 2, un 1 y un 3 a mano al lado de tres opciones son tres respuestas", str(d)[:300])
+    doc = pymupdf.open()
+    p = doc.new_page(width=595, height=842)
+    p.insert_text((100, 200), "Las fichas son rojo y verde como siempre", fontsize=11)
+    a, b = p.search_for("rojo")[0], p.search_for("verde")[0]
+    d = guia(p, lapiz(recta((a.x0, 196.5), (a.x1, 196.5)), recta((b.x0, 196.5), (b.x1, 196.5))))
+    check("tachado" in d[0] and "rojo y verde</b>" not in d[0] and "rojo y verde\"</b>" not in d[0],
+          "tachar dos palabras no tacha la del medio", d[0][:160])
+
+    # --- unir con flechas, dos columnas y tablas
+    p = doc.new_page(width=595, height=842)
+    for k, (a, b) in enumerate((("Argentina", "Lima"), ("Perú", "Buenos Aires"), ("Chile", "Santiago"))):
+        p.insert_text((100, 200 + 40 * k), a, fontsize=12)
+        p.insert_text((330, 200 + 40 * k), b, fontsize=12)
+    d = guia(p, lapiz(recta((156, 196), (326, 236)), recta((130, 236), (326, 196))))
+    check(len(d) == 2 and any("Argentina" in x and "Buenos" in x for x in d)
+          and any("Perú" in x and "Lima" in x for x in d) and "cruz" not in str(d),
+          "dos lineas de unir que se cruzan no son una X", str(d)[:300])
+    p = doc.new_page(width=595, height=842)
+    p.insert_textbox((60, 100, 287, 600), "El tablero lleva doce piezas de madera que se encajan entre sí y forman "
+                     "el mapa. Cada jugador pone una pieza por turno hasta completar la costa. " * 4, fontsize=10)
+    p.insert_textbox((307, 100, 535, 600), "Los barcos salen del puerto con una sola carga y vuelven vacíos si "
+                     "nadie compra. El viento cambia al final de cada ronda según el dado azul. " * 4, fontsize=10)
+    borde = max(w[2] for w in p.get_text("words") if w[0] < 290)
+    for x, propia, ajena in ((borde + 3, "pieza", "barcos"), (304, "barcos", "pieza")):
+        d = guia(p, lapiz(recta((x, 130), (x, 175))))
+        check("raya vertical" in d[0] and propia in d[0] and ajena not in d[0],
+              "una raya entre dos columnas es de la que tiene pegada", d[0][:200])
+    d = guia(p, lapiz(recta((170, 98), (171, 190))))
+    check("por encima" in d[0] and "al costado" not in d[0], "una raya que cruza el parrafo no esta al costado",
+          d[0][:120])
+    p = doc.new_page(width=595, height=842)
+    anchos, xs = (140, 80, 80, 80), (80, 220, 300, 380)
+    for con_rayas, y0 in ((True, 100), (False, 400)):
+        for i, fila in enumerate((("Producto", "Sí", "No", "Precio"), ("Mesa verde", "", "", "$ 100"),
+                                  ("Silla azul", "", "", "$ 200"))):
+            for j, t in enumerate(fila):
+                if con_rayas:
+                    p.draw_rect(pymupdf.Rect(xs[j], y0 + 24 * i, xs[j] + anchos[j], y0 + 24 + 24 * i))
+                p.insert_text((xs[j] + 5, y0 + 16 + 24 * i), t, fontsize=11)
+        x = 355 if con_rayas else 312
+        d = guia(p, lapiz(recta((x, y0 + 54), (x + 12, y0 + 66)), recta((x + 12, y0 + 54), (x, y0 + 66))))
+        check('columna <b>"No"' in d[0] and "Silla azul" in d[0] and "junto a" not in d[0],
+              "una X en una tabla %s rayas dice el titulo de su columna" % ("con" if con_rayas else "sin"), d[0][:200])
+    for k in range(14):
+        x, y = 100 + 24 * (k % 7), 600 + 24 * (k // 7)
+        p.draw_rect(pymupdf.Rect(x, y, x + 24, y + 24))
+        p.insert_text((x + 5, y + 16), str(k + 1), fontsize=11)
+    d = guia(p, lapiz(recta((175, 627), (193, 645)), recta((193, 627), (175, 645))))
+    check('sobre <b>"11"' in d[0] and "casilla" not in d[0], "una X en un calendario nombra su dia", d[0][:200])
+
+    # --- una captura pegada, los emojis y el numero de hoja
+    p = doc.new_page(width=595, height=842)
+    for k in range(9):
+        p.insert_text((100, 100 + 16 * k), "un renglon de texto comun del documento %d" % k, fontsize=11)
+    p.insert_image(pymupdf.Rect(100, 400, 500, 600), pixmap=pymupdf.open().new_page().get_pixmap(),
+                   keep_proportion=False)
+    vuelta = [(220 + 90 * math.cos(6.283 * i / 48), 480 + 14 * math.sin(6.283 * i / 48)) for i in range(49)]
+    d = guia(p, lapiz(vuelta))
+    check("imagen del documento" in d[0], "un circulo sobre una captura pegada dice que es una imagen", d[0][-160:])
+    texto = G._guia_pdf([{"pagina": 0, "cab": "", "det": 'Dice: "\U0001F44D" y "\U0001F44E\U0001F3FD, no"'}],
+                        1, 595, 842)[0].get_text()
+    arriba, abajo = ("up", "down") if G.idiomas.idioma_actual() == "en" else ("arriba", "abajo")
+    check(arriba + "]" in texto and abajo + "], no" in texto, "un pulgar arriba y uno abajo se distinguen",
+          " ".join(texto.split())[-60:])
+    hojas = {1: 2, 2: 3, 3: 3}
+    real = G._guia_pdf
+
+    def crece(_e, guias, ancho, alto):
+        falsa = pymupdf.open()
+        for _ in range(hojas[guias]):
+            falsa.new_page(width=ancho, height=alto).insert_text((50, 50), "guias=%d" % guias)
+        return falsa
+    G._guia_pdf = crece
+    try:
+        final = pymupdf.open()
+        final.new_page()
+        n = G.poner_hoja(final, [])
+        check(n == 3 and "guias=3" in final[0].get_text(),
+              "si la guia ocupa una hoja mas al rehacerla, los numeros de hoja se corrigen", final[0].get_text())
+    finally:
+        G._guia_pdf = real
+
+    # --- el lector de devoluciones no suma opciones vecinas
+    import leer_devolucion
+    doc, p = hoja(16)
+    ws = leer_devolucion.palabras(p)
+    circulo = [(168 + 72 * math.cos(6.283 * i / 48), 203 + 8 * math.sin(6.283 * i / 48)) for i in range(49)]
+    dichos = [leer_devolucion.texto_del_dibujo(ws, [t])
+              for t in (circulo, recta((100, 218.5), (235, 218.5)))]
+    check("tablero" in dichos[0] and "mesa" not in dichos[0] and "cartas" not in dichos[0]
+          and "cartas" in dichos[1] and "tablero" not in dichos[1],
+          "leer_devolucion nombra solo la opcion marcada", str(dichos))
+
+
+def probar_gestos(app, tmp):
+    """Lo que encontro la busqueda nueva en la ventana."""
+    print("\n== 34. La ventana: gestos, dos ventanas, archivos que se van ==")
+    memoria = lector.memoria
+    carpeta = os.path.join(tmp, "gestos")
+    os.makedirs(carpeta)
+    ruta = os.path.join(carpeta, "gestos.pdf")
+    pdf_de_prueba(ruta)
+
+    def trazo(y=400.0):
+        return {"tipo": "lapiz", "trazos": [[(100.0, y), (200.0, y + 60)]], "color": (0.88, 0.19, 0.19), "grosor": 2.0}
+
+    def nota(texto, y=200.0):
+        return {"tipo": "texto", "x": 100.0, "y": y, "texto": texto, "color": (0.88, 0.19, 0.19)}
+
+    def limpia():
+        v.marcas.clear()
+        del v.historial[:], v.rehacer_pila[:]
+        v._limpiar_seleccion()
+        v.set_modo("seleccionar")
+        if v.pno:
+            v.ir_pagina(0)
+        v.render()
+
+    # --- la lista: dos clics en el titulo ordenan, no abren
+    app.mostrar_biblioteca()
+    app.biblioteca.cambiar_carpeta(carpeta)
+    esperar(app, 0.5)
+    tabla = app.biblioteca.tabla
+    app.biblioteca._doble_clic(Evento(60, 8))
+    app.biblioteca._doble_clic(Evento(60, tabla.winfo_height() - 8))
+    check(app.visor is None and app.biblioteca.archivos, "dos clics en el titulo de una columna no abren un PDF")
+    caja = tabla.bbox(tabla.get_children()[0], "nombre")
+    app.biblioteca._doble_clic(Evento(caja[0] + 10, caja[1] + caja[3] // 2))
+    esperar(app, 0.4)
+    v = app.visor
+    check(v is not None, "y sobre un PDF si")
+    if v is None:
+        app.abrir_pdf(ruta)
+        esperar(app, 0.4)
+        v = app.visor
+    c = v.canvas
+
+    # --- dos trazos seguidos desde el mismo punto
+    v.set_modo("dibujar")
+    for empezar, hasta in ((v._click, 60), (v._doble_click, -60)):
+        empezar(Evento(400, 200))
+        for k in range(1, 8):
+            v._arrastre(Evento(400 + hasta * k // 7, 200 + 8 * k))
+        v._soltar(Evento(400 + hasta, 256))
+    check(v.cuenta_marcas() == 2, "dos trazos seguidos desde la misma punta quedan los dos",
+          "quedaron %d" % v.cuenta_marcas())
+
+    # --- cambiar de hoja con el boton apretado
+    limpia()
+    v.set_modo("dibujar")
+    v._click(Evento(300, 200))
+    for k in range(1, 9):
+        v._arrastre(Evento(300 + 10 * k, 200))
+    v.ir_pagina(1)
+    v._arrastre(Evento(400, 220))
+    v._soltar(Evento(400, 220))
+    check({p: len(l) for p, l in v.marcas.items() if l} == {0: 1},
+          "un trazo queda en la hoja donde se hizo aunque se cambie antes de soltar", str(v.marcas.keys()))
+    limpia()
+    v.marcas[0], v.marcas[1] = [nota("la que agrando")], [nota("otra", 500.0)]
+    v.seleccion = [0]
+    v.render()
+    x, y = v._manijas(0)["der"]
+    x, y = int(x - c.canvasx(0)), int(y - c.canvasy(0))
+    v._click(Evento(x, y))
+    v._arrastre(Evento(x + 30, y))
+    v.ir_pagina(1)
+    v._arrastre(Evento(x + 60, y))
+    v._soltar(Evento(x + 60, y))
+    check(v.marcas[1] == [nota("otra", 500.0)], "y estirar una nota no toca la de la otra hoja", str(v.marcas[1]))
+
+    # --- marcas ocultas
+    limpia()
+    v._agregar(nota("uno"))
+    v._agregar(trazo())
+    v.toggle_ver_marcas()
+    v.seleccionar_todo()
+    v._borrar_seleccion()
+    check(v.cuenta_marcas() == 2, "con las marcas ocultas, Ctrl+A y Supr no borran nada", str(v.cuenta_marcas()))
+    v._agregar(nota("dos", 300.0))
+    check(v.ver_marcas, "y al agregar una, se vuelven a ver")
+
+    # --- la ventana cambia de tamano mientras se escribe
+    limpia()
+    v.set_modo("texto")
+    v._click(Evento(300, 200))
+    v._soltar(Evento(300, 200))
+    v._editor.insert("1.0", "hola que")
+    antes = (app.winfo_width(), app.winfo_height())
+    try:
+        app.state("normal")
+    except Exception:
+        pass
+    app.geometry("%dx%d+0+0" % (max(800, antes[0] // 2), antes[1] - 40))
+    esperar(app, 0.4)
+    check(v._editor is not None and v._editor.get("1.0", "end-1c") == "hola que",
+          "acomodar la ventana no cierra la nota que se esta escribiendo")
+    if v._editor is not None:
+        ex, ey = c.coords(v._editor_win)
+        esperado = v._a_canvas(*v._editor_xy)
+        check(abs(ex - esperado[0]) < 2 and abs(ey - esperado[1]) < 2 and c.canvasx(0) <= ex < c.canvasx(c.winfo_width()),
+              "y el cuadro sigue en su lugar, a la vista", str((ex, ey, esperado)))
+        v._editor.insert("end", " tal")
+        v._cerrar_editor()
+    esperar(app, 0.3)
+    check([m["texto"] for m in v.marcas.get(0, [])] == ["hola que tal"], "la nota queda entera")
+    app.geometry("%dx%d+0+0" % antes)
+    esperar(app, 0.4)
+
+    # --- la flecha apretada es un solo paso de deshacer
+    limpia()
+    v._agregar(nota("la borro"))
+    v._agregar(nota("la muevo", 400.0))
+    v.seleccion = [0]
+    v._borrar_seleccion()
+    v.seleccion = [0]
+    for _ in range(120):
+        v.empujar_seleccion(1, 0)
+    v.deshacer()
+    movida = v.marcas[0][0]["x"]
+    v.deshacer()
+    check(movida == 100.0 and v.cuenta_marcas() == 2, "mover con la flecha apretada es un solo paso de Deshacer",
+          str((movida, v.cuenta_marcas())))
+
+    # --- una referencia a medias no se ata a otra marca al deshacer
+    v.seleccion = [0]
+    v.refiriendo = [0]
+    v.deshacer()
+    check(not v.refiriendo, "deshacer abandona la referencia que se estaba eligiendo")
+
+    # --- un nombre reservado
+    limpia()
+    v._agregar(nota("ojo"))
+    v.seleccion = [0]
+    v._refrescar_panel()
+    v.pnl_nombre.delete(0, "end")
+    v.pnl_nombre.insert(0, "guia-colores")
+    v._renombrar()
+    check(not v.marcas[0][0]["nombre"].startswith(G.PREFIJO) and "colores" in v.marcas[0][0]["nombre"],
+          "una marca no puede tomar un nombre de los numeros de la guia", v.marcas[0][0]["nombre"])
+
+    # --- ir a un resultado con el ayudante ocupado
+    limpia()
+    v._palabras.clear()
+    pedir, pedidos = app.lectura.pedir, []
+    app.lectura.pedir = lambda que, *a, **kw: (pedidos.append(que), pedir(que, *a, **kw))[1]
+    try:
+        v._busqueda.update(aciertos=[(1, (0, 0))], i=-1, faltan=[], buscando=0)
+        v._ir_a_acierto(1)
+    finally:
+        del app.lectura.pedir
+    check(v.pno == 1 and v._texto_sel and "palabras" not in pedidos,
+          "ir al resultado siguiente no espera al que lee los escaneos", str(pedidos))
+    v._olvidar_busqueda()
+    v._busqueda.update(q=None, aciertos=[], i=-1)
+
+    # --- una hoja que no se puede leer
+    limpia()
+    doc = v.doc
+
+    class Roto:
+        page_count = 0
+
+        def __getattr__(self, nombre):
+            return getattr(doc, nombre)
+    v.doc = Roto()
+    v.ir_pagina(2)
+    v.doc = doc
+    check(v.pno == 0 and v.pie.cget("text") == lector.t("pie_hoja_danada") and v.entrada_pag.get() == "1",
+          "si el archivo se rompe, avisa y sigue en la hoja que se ve", str((v.pno, v.pie.cget("text"))))
+    v.firma_guardada = v._firma()
+
+    # --- el cartel de guardado, en el monitor de la izquierda
+    real = app.winfo_rootx
+    app.winfo_rootx = lambda: -1300
+    try:
+        cartel = CARTEL_GUARDADO(app, ruta)
+        lugar = cartel.geometry()
+        cartel.destroy()
+    finally:
+        app.winfo_rootx = real
+    check("+-" in lugar, "el cartel de guardado sale en el monitor de la ventana", lugar)
+
+    # --- abrir un PDF que ya no esta
+    n = len(dialogos)
+    app.abrir_pdf(os.path.join(carpeta, "se fue.pdf"))
+    check(any(lector.t("app_no_esta")[:30] in d for d in dialogos[n:]) or
+          any("se fue" in d for d in dialogos[n:]) and lector.t("app_pdf_danado")[:30] not in str(dialogos[n:]),
+          "un PDF que ya no esta no dice que esta danado", str(dialogos[n:])[:200])
+    app.visor.firma_guardada = app.visor._firma()
+    app.mostrar_biblioteca()
+
+    # --- el borrador: otra ventana, y el disco que se desconecta
+    carpeta_real, memoria._carpeta = memoria._carpeta, lambda: os.path.join(tmp, "datos34")
+    memoria.ACTIVA = True
+    try:
+        marcas = {0: [nota("una hora de trabajo")]}
+        memoria.guardar_borrador(ruta, marcas)
+        otra = ("import sys; sys.path.insert(0, %r); import memoria; memoria._carpeta = lambda: %r; "
+                "memoria.ACTIVA = True; r = %r; print(memoria.leer_borrador(r) is None); "
+                "memoria.guardar_borrador(r, {0: [dict(texto='b', color=(0, 0, 0))]}); "
+                "memoria.borrar_borrador(r); memoria.soltar()" % (AQUI, memoria._carpeta(), ruta))
+        r = subprocess.run([sys.executable, "-c", otra], capture_output=True, text=True, timeout=60)
+        check(r.stdout.strip() == "True" and memoria.leer_borrador(ruta) == marcas,
+              "otra ventana con el mismo PDF no ofrece ni borra el borrador de esta", r.stdout + r.stderr[-200:])
+        os.rename(carpeta, carpeta + "_caida")
+        marcas[0].append(nota("despues", 300.0))
+        memoria.guardar_borrador(ruta, marcas)
+        os.rename(carpeta + "_caida", carpeta)
+        memoria.soltar()
+        check(memoria.leer_borrador(ruta) == marcas, "si se desconecta el disco, el borrador se sigue escribiendo")
+        memoria.borrar_borrador(ruta)
+        memoria.soltar()
+        check(not os.listdir(os.path.join(memoria._carpeta(), "borradores")), "y al terminar no queda nada tirado",
+              str(os.listdir(os.path.join(memoria._carpeta(), "borradores"))))
+    finally:
+        memoria.ACTIVA = False
+        memoria._carpeta = carpeta_real
 
 
 def _reventar(*_a):
@@ -863,6 +1353,7 @@ def main():
         probar_trabas(app, tmp)
     if "marcas" in partes:
         probar_marcas()
+        probar_lo_que_llega()
     if "resto" in partes:
         probar_guia()
         probar_raros(app, tmp)
@@ -870,6 +1361,7 @@ def main():
         probar_teclado(app, tmp)
         probar_aviso_copia(app, tmp)
         probar_fieles(app, tmp)
+        probar_gestos(app, tmp)
 
     print("\n== 16. Sin dialogos inesperados ==")
     # Los que la propia prueba provoca a proposito no cuentan.
@@ -2085,6 +2577,19 @@ def probar_principal(app, tmp, origen):
             cortados.append(w.cget("text")[:40])
     check(not cortados, "ningun texto de la ayuda se corta, con cualquier escala de Windows",
           " | ".join(cortados))
+    # En una notebook al 150% los pasos no entran: hay que poder bajar.
+    ventana.pestanas.select(0)
+    ventana.geometry("%dx%d" % ventana.minsize())
+    esperar(app, 0.4)
+    lienzo = ventana.nametowidget(ventana.pestanas.select()).lienzo
+    ultimo = lienzo.winfo_children()[0].winfo_children()[-1]
+    check(lienzo.yview()[1] < 1.0, "con la ventana chica los pasos no entran enteros", str(lienzo.yview()))
+    for _ in range(40):
+        ventana.event_generate("<MouseWheel>", delta=-120)
+    app.update()
+    abajo = ultimo.winfo_rooty() + ultimo.winfo_height()
+    check(lienzo.yview()[1] == 1.0 and abajo <= lienzo.winfo_rooty() + lienzo.winfo_height() + 1,
+          "y la rueda llega hasta el ultimo", str(lienzo.yview()))
     ventana.destroy()
     texto_ayuda = ayuda.como_texto("es")
     check("escritorio" not in texto_ayuda.lower() and "descargas" not in texto_ayuda.lower(),

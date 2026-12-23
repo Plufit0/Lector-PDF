@@ -39,6 +39,7 @@ for _flujo in (sys.stdout, sys.stderr):
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pymupdf
 import anotaciones as A
+import guia
 import ocr
 
 DPI_PNG = 120
@@ -49,10 +50,22 @@ ALTO_RENGLON = 14.0
 
 def palabras(pagina):
     """Palabras del original con su recuadro: (rect, texto)."""
-    salida = []
-    for w in ocr.palabras(pagina):      # con OCR si la hoja es un escaneo
-        salida.append((pymupdf.Rect(w[0], w[1], w[2], w[3]), w[4]))
-    return salida
+    return guia.palabras_de(pagina)      # con OCR si la hoja es un escaneo
+
+
+def texto_del_dibujo(palabras_pagina, trazos):
+    """El texto que un dibujo pisa, subraya o rodea, con las mismas cuentas que la
+    hoja-guia. El recuadro solo (texto_en) sumaba el renglon de arriba y el de
+    abajo: un circulo en la B decia tambien la A y la C."""
+    grupo = {"marcas": [{"trazos": trazos, "color": (0, 0, 0)}], "rect": A.bbox_trazo(trazos, 0)}
+    filas = guia._lineas(palabras_pagina, guia._canaletas(palabras_pagina))
+    raya = guia._raya(grupo, filas)
+    circulo = guia._circulo(grupo, palabras_pagina)
+    if raya and raya[0] != "arriba":
+        ws = [w for parte in raya[1:] for w in parte]
+    else:
+        ws = circulo[0] if circulo and circulo[0] else guia._rodeadas(grupo, palabras_pagina)
+    return guia._citar(ws) if ws else ""
 
 
 def texto_en(palabras_pagina, rect, ancho_pagina=None):
@@ -285,7 +298,9 @@ def informe(ruta, solo_marcas=False, png_dir=None):
                          cita(abajo, 300) if abajo else "(nada)"))
             else:
                 rect = A.bbox_trazo(mk["trazos"], mk.get("grosor", 2.0))
-                ref, como = texto_en(palabras_pg, rect, ancho)
+                ref, como = texto_del_dibujo(palabras_pg, mk["trazos"]), "dentro de la marca"
+                if not ref:
+                    ref, como = texto_en(palabras_pg, rect, ancho)
                 puntos = sum(len(t) for t in mk["trazos"])
                 print("\n  [DIBUJO A MANO]  %d trazo(s), %d puntos, color %s  ·  se llama \"%s\""
                       % (len(mk["trazos"]), puntos, nombre_color(mk["color"]),

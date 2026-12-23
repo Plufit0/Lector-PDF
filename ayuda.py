@@ -286,7 +286,8 @@ class Ventana(tk.Toplevel):
         # Que entre entera tambien en una notebook con la letra agrandada.
         self.geometry("%dx%d" % (min(px(920), self.winfo_screenwidth() - 40),
                                  min(px(680), self.winfo_screenheight() - 110)))
-        self.minsize(px(620), px(440))
+        self.minsize(min(px(620), self.winfo_screenwidth() - 40),
+                     min(px(440), self.winfo_screenheight() - 110))
         self.transient(padre)
         self.configure(bg=FONDO)
 
@@ -315,14 +316,41 @@ class Ventana(tk.Toplevel):
         pestanas.add(self._armar_pasos(pestanas), text="  %s  " % _chrome("pestana_pasos", self.idioma))
         pestanas.add(self._armar_atajos(pestanas), text="  %s  " % _chrome("pestana_atajos", self.idioma))
         self.pestanas = pestanas
+        # La rueda y las teclas mueven la pestana que se esta mirando.
+        self.bind("<MouseWheel>", lambda e: self._mover(-1 if e.delta > 0 else 1, "units"))
+        for tecla, pasos, que in (("Up", -1, "units"), ("Down", 1, "units"),
+                                  ("Prior", -1, "pages"), ("Next", 1, "pages")):
+            self.bind("<%s>" % tecla, lambda e, p=pasos, q=que: self._mover(p, q))
 
         self.bind("<Escape>", lambda e: self.destroy())
         self.focus_set()
 
+    def _desplazable(self, padre):
+        """(marco, interior) de una pestana con barra para desplazar: en una
+        notebook con la letra al 150% el contenido no entra entero."""
+        exterior = tk.Frame(padre, bg=FONDO)
+        lienzo = exterior.lienzo = tk.Canvas(exterior, bg=FONDO, highlightthickness=0,
+                                             yscrollincrement=px(24))
+        barra = ttk.Scrollbar(exterior, orient="vertical", command=lienzo.yview)
+        lienzo.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        lienzo.pack(side="left", fill="both", expand=True)
+        interior = tk.Frame(lienzo, bg=FONDO)
+        ventana = lienzo.create_window(0, 0, anchor="nw", window=interior)
+        interior.bind("<Configure>", lambda e: lienzo.configure(scrollregion=lienzo.bbox("all")))
+        lienzo.bind("<Configure>", lambda e: lienzo.itemconfigure(ventana, width=e.width))
+        return exterior, interior
+
+    def _mover(self, pasos, que):
+        lienzo = self.nametowidget(self.pestanas.select()).lienzo
+        if lienzo.yview() != (0.0, 1.0):        # si entra todo, no hay que moverse
+            lienzo.yview_scroll(pasos, que)
+        return "break"
+
     # --- pestana 1: como se usa ---------------------------------------------
 
     def _armar_pasos(self, padre):
-        marco = tk.Frame(padre, bg=FONDO)
+        exterior, marco = self._desplazable(padre)
         for n, (titulo, texto) in enumerate(PASOS[self.idioma], 1):
             fila = tk.Frame(marco, bg=FONDO)
             fila.pack(fill="x", padx=18, pady=(14 if n == 1 else 8, 0))
@@ -339,27 +367,13 @@ class Ventana(tk.Toplevel):
             col.bind("<Configure>", lambda e, c=cuerpo: c.config(wraplength=max(200, e.width - 4)))
         tk.Label(marco, text=_chrome("consejo", self.idioma), bg=FONDO, fg=GRIS,
                  anchor="w", font=("Segoe UI", 9, "italic")).pack(fill="x", padx=18, pady=(18, 8))
-        return marco
+        return exterior
 
     # --- pestana 2: atajos -----------------------------------------------------
 
     def _armar_atajos(self, padre):
-        """Los grupos de atajos en dos columnas, con desplazamiento si no entran."""
-        exterior = tk.Frame(padre, bg=FONDO)
-        lienzo = tk.Canvas(exterior, bg=FONDO, highlightthickness=0)
-        barra = ttk.Scrollbar(exterior, orient="vertical", command=lienzo.yview)
-        lienzo.configure(yscrollcommand=barra.set)
-        barra.pack(side="right", fill="y")
-        lienzo.pack(side="left", fill="both", expand=True)
-        interior = tk.Frame(lienzo, bg=FONDO)
-        ventana = lienzo.create_window(0, 0, anchor="nw", window=interior)
-        interior.bind("<Configure>", lambda e: lienzo.configure(scrollregion=lienzo.bbox("all")))
-        lienzo.bind("<Configure>", lambda e: lienzo.itemconfigure(ventana, width=e.width))
-
-        def rueda(e):
-            lienzo.yview_scroll(-1 if e.delta > 0 else 1, "units")
-            return "break"
-        self.bind("<MouseWheel>", rueda)
+        """Los grupos de atajos en dos columnas."""
+        exterior, interior = self._desplazable(padre)
 
         grupos = ATAJOS[self.idioma]
         mitad = (len(grupos) + 1) // 2

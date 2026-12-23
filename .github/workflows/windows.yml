@@ -1,10 +1,13 @@
 # Prueba el programa en un Windows de verdad y arma el .exe. No publica nada:
 # todo queda como archivos adjuntos de la corrida, y subirlo a Releases es a mano.
+# Todo con versiones fijas (Python, Windows y librerias): lo que se prueba es lo
+# mismo con lo que se arma, y mañana sale igual que hoy.
 name: Windows
 
 on:
   push:
-    branches: [claude/sharp-bardeen-90h2kw, claude/adoring-davinci-9cu2pc, claude/lector-critica-3, claude/lector-marcas-fieles]
+    # main tambien: es de donde sale lo que se publica.
+    branches: [main, 'claude/**']
 
 permissions:
   contents: read
@@ -24,7 +27,7 @@ defaults:
 jobs:
   pruebas:
     name: Pruebas y capturas al ${{ matrix.escala }}%
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -36,8 +39,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
-      - run: python -m pip install --disable-pip-version-check -r requisitos.txt
+          python-version: "3.11.9"
+      - run: python -m pip install --disable-pip-version-check -r requisitos.txt -c requisitos-exe.txt
       - name: Escala de pantalla
         run: python .github/prueba_windows.py escala ${{ matrix.escala }}
       - name: autotest.py
@@ -58,7 +61,7 @@ jobs:
   # (medir_trabas.py). Informa; la que falla si vuelve la traba es autotest.py.
   trabas:
     name: Trabas, ${{ matrix.version.nombre }} al ${{ matrix.escala }}%
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -75,14 +78,16 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
-      - run: python -m pip install --disable-pip-version-check -r requisitos.txt
+          python-version: "3.11.9"
+      - run: python -m pip install --disable-pip-version-check -r requisitos.txt -c requisitos-exe.txt
       - run: python .github/prueba_windows.py escala ${{ matrix.escala }}
       - name: Medir
         shell: bash
         run: |
           programa=.
           if [ -n "${{ matrix.version.commit }}" ]; then
+            # Si esa rama ya se borro, el commit sigue guardado en su pull request.
+            git cat-file -e ${{ matrix.version.commit }} || git fetch --depth 1 origin ${{ matrix.version.commit }}
             git worktree add ../vieja ${{ matrix.version.commit }}
             programa=../vieja
           fi
@@ -98,7 +103,7 @@ jobs:
   tabla:
     name: Tabla de trabas
     needs: trabas
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
         with:
@@ -117,7 +122,7 @@ jobs:
 
   instalar:
     name: instalar.ps1
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -125,8 +130,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
-      - run: python -m pip install --disable-pip-version-check -r requisitos.txt
+          python-version: "3.11.9"
+      - run: python -m pip install --disable-pip-version-check -r requisitos.txt -c requisitos-exe.txt
       - run: python .github/prueba_windows.py escala 100
       - name: Instalar (dos veces, la segunda encima de la primera)
         run: |
@@ -151,7 +156,7 @@ jobs:
 
   exe:
     name: LectorPDF.exe
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
@@ -159,7 +164,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
+          python-version: "3.11.9"
       - run: python -m pip install --disable-pip-version-check -r requisitos-exe.txt
       - run: python .github/prueba_windows.py escala 100
       - name: Armar el .exe

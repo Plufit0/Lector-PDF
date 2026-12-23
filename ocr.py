@@ -42,8 +42,10 @@ DECISIONES DE DISENO:
    acá, una sola vez, para todos. Y el OCR se hace sobre la hoja tal como se ve.
 """
 
+import math
 import os
 import re
+import struct
 import sys
 import unicodedata
 
@@ -62,6 +64,7 @@ CASI_TODA_IMAGEN = 0.7   # ...si además la hoja es prácticamente una foto
 MAX_ILEGIBLE = 0.3       # más que esto de símbolos sin sentido = texto ilegible
 
 _cache = {}
+_asentadas = {}          # lo mismo para asentar()
 
 
 def _cubierto(pagina):
@@ -186,6 +189,98 @@ def de_imagen(pagina, palabras_):
     que es exacto y no se filtra)."""
     propias = _propias(pagina)
     return _necesita_ocr(pagina, propias) and list(palabras_) != list(propias)
+
+
+def girar(punto, centro, grados):
+    """El punto de una hoja derecha, en la misma hoja ladeada esos grados (en
+    contra de las agujas del reloj, como se ve)."""
+    c, s = math.cos(math.radians(grados)), math.sin(math.radians(grados))
+    x, y = punto[0] - centro[0], punto[1] - centro[1]
+    return centro[0] + x * c + y * s, centro[1] - x * s + y * c
+
+
+def _inclinacion(im):
+    """Cuántos grados está ladeado el texto de una foto en blanco y negro (letras
+    en blanco): derecho, los renglones y los huecos se separan mejor que nunca."""
+    from PIL import Image
+    chica = im.resize((500, max(1, round(500 * im.height / im.width))), Image.BOX)
+
+    def nitidez(g):
+        filas = list(chica.rotate(-g, Image.BILINEAR).convert("F")
+                     .resize((1, chica.height), Image.BOX).tobytes())
+        filas = struct.unpack("%df" % chica.height, bytes(filas))
+        return sum((a - b) ** 2 for a, b in zip(filas, filas[1:]))
+
+    mejor = max((g / 2.0 for g in range(-12, 13)), key=nitidez)
+    mejor = max((mejor + g / 10.0 for g in range(-5, 6)), key=nitidez)
+    return mejor if abs(mejor) >= 0.2 and nitidez(mejor) > 1.02 * nitidez(0) else 0.0
+
+
+def asentar(pagina, palabras_):
+    """Las palabras leídas de una foto con su lugar justo. El lector da a todas las
+    de un renglón el mismo recuadro, el del renglón entero: en una hoja apenas
+    torcida las de una punta quedaban corridas hasta el renglón de al lado, y la
+    línea donde se apoyan las letras no se sabía nunca.
+
+    Devuelve ([(recuadro, línea de apoyo o None)], grados que está ladeada)."""
+    sin_datos = [(tuple(w[:4]), None) for w in palabras_], 0.0
+    if not palabras_:
+        return sin_datos
+    clave = _clave(pagina)
+    if clave and (clave, len(palabras_)) in _asentadas:
+        return _asentadas[clave, len(palabras_)]
+    try:
+        from PIL import Image, ImageOps
+        r = pagina.rect
+        z = min(150 / 72.0, (MAX_PIXELES / 4 / max(1.0, r.width * r.height)) ** 0.5)
+        pix = pagina.get_pixmap(matrix=pymupdf.Matrix(z, z), alpha=False, annots=False,
+                                colorspace=pymupdf.csGRAY)
+        im = Image.frombuffer("L", (pix.width, pix.height), pix.samples, "raw", "L", pix.stride, 1)
+        im = ImageOps.autocontrast(im, cutoff=1).point(lambda v: 255 if v < 140 else 0)
+        grados = _inclinacion(im)
+        centro = (r.width / 2.0, r.height / 2.0)
+        derecha = im.rotate(-grados, Image.BILINEAR) if grados else im
+        tan = math.tan(math.radians(grados))
+        renglones = {}
+        for w in palabras_:
+            renglones.setdefault(tuple(w[5:7]), []).append(w)
+        lugar = {}
+        for ws in renglones.values():
+            x0, x1 = min(w[0] for w in ws), max(w[2] for w in ws)
+            y0, y1 = min(w[1] for w in ws), max(w[3] for w in ws)
+            cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            alto = max(5.0, (y1 - y0) - (x1 - x0) * abs(tan))
+            _x, medio = girar((cx, cy), centro, -grados)
+            tinta = [0.0] * (2 * int(0.75 * alto * z) + 3)
+            arriba = int(medio * z) - len(tinta) // 2
+            for w in ws:
+                a = girar((w[0], cy - (w[0] - cx) * tan), centro, -grados)[0]
+                b = girar((w[2], cy - (w[2] - cx) * tan), centro, -grados)[0]
+                tira = derecha.crop((int(a * z), arriba, max(int(a * z) + 1, int(b * z)), arriba + len(tinta)))
+                fila = struct.unpack("%df" % len(tinta),
+                                     tira.convert("F").resize((1, len(tinta)), Image.BOX).tobytes())
+                tinta = [t + f * (b - a) for t, f in zip(tinta, fila)]
+            # Donde más cae la tinta se apoyan las letras; donde más sube, terminan
+            # las minúsculas.
+            sube = [tinta[i + 1] - tinta[i - 1] for i in range(1, len(tinta) - 1)]
+            mitad = len(sube) // 2
+            k_base = min(range(mitad - int(0.1 * alto * z), len(sube)), key=lambda i: sube[i])
+            k_alto = max(range(0, k_base), key=lambda i: sube[i])
+            base, cuerpo = (arriba + k_base + 1.5) / z, (k_base - k_alto) / z
+            if not 0.25 * alto <= cuerpo <= 1.1 * alto:
+                base, cuerpo = medio + 0.28 * alto, 0.5 * alto
+            for w in ws:
+                x = (w[0] + w[2]) / 2.0
+                xd = girar((x, cy - (x - cx) * tan), centro, -grados)[0]
+                xv, yb = girar((xd, base), centro, grados)
+                medio_ancho = (w[2] - w[0]) / 2.0
+                lugar[id(w)] = ((xv - medio_ancho, yb - 1.5 * cuerpo, xv + medio_ancho, yb + 0.45 * cuerpo), yb)
+        salida = [lugar[id(w)] for w in palabras_], grados
+    except Exception:
+        return sin_datos
+    if clave:
+        _asentadas[clave, len(palabras_)] = salida
+    return salida
 
 
 _CORTAS = set("a e o y u al de el en es la le lo me mi no se si su te tu un ya "

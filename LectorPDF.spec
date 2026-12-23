@@ -9,6 +9,32 @@
 # Los archivos de datos quedan en la raíz de sys._MEIPASS, que es donde los
 # buscan lector.pyw (mano.cur, lector.ico) y ocr.py (tessdata/).
 
+import os
+import re
+import sys
+from importlib import metadata
+
+
+def versiones_distintas(carpeta):
+    """Lo instalado que no es lo de requisitos-exe.txt. Armar con otras versiones
+    da un .exe que nadie probó, así que en ese caso no se arma."""
+    mal = [] if sys.version_info[:2] == (3, 11) else ["Python %d.%d (va 3.11)" % sys.version_info[:2]]
+    for archivo in ("requisitos.txt", "requisitos-exe.txt"):
+        with open(os.path.join(carpeta, archivo), encoding="utf-8") as f:
+            for nombre, va in re.findall(r"^([\w.-]+)==(\S+)", f.read(), re.M):
+                try:
+                    hay = metadata.version(nombre)
+                except metadata.PackageNotFoundError:
+                    hay = "no instalado"
+                if hay != va:
+                    mal.append("%s %s (va %s)" % (nombre, hay, va))
+    return mal
+
+
+_mal = versiones_distintas(SPECPATH)
+if _mal:
+    raise SystemExit("No se arma: python -m pip install -r requisitos-exe.txt\n  " + "\n  ".join(_mal))
+
 a = Analysis(
     ['lector.pyw'],
     pathex=[],
