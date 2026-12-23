@@ -78,6 +78,7 @@ def check_windows(condicion, descripcion, detalle=""):
         print("  (salteada, es de Windows) " + descripcion)
 
 
+CARTEL_GUARDADO = lector.DialogoGuardado     # probar_principal lo reemplaza
 COLOR_VERDE = (0.18, 0.62, 0.27)
 
 
@@ -1289,7 +1290,7 @@ def probar_gestos(app, tmp):
     real = app.winfo_rootx
     app.winfo_rootx = lambda: -1300
     try:
-        cartel = lector.DialogoGuardado(app, ruta)
+        cartel = CARTEL_GUARDADO(app, ruta)
         lugar = cartel.geometry()
         cartel.destroy()
     finally:
