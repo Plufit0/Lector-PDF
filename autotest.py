@@ -1000,6 +1000,9 @@ def probar_lo_que_llega():
     d = guia(p, flecha((235, 190), (270, 212)) + nota(274, 204, "¿cuál mesa?"))
     check("apunta a la nota" in d[0] and "La flecha de la marca 1 apunta a esta nota" in d[1],
           "una flecha hacia una nota propia apunta a la nota y no al texto que quedo cerca", str(d)[:300])
+    d = guia(p, lapiz(recta((250, 186), (330, 186)), recta((258, 180), (250, 186)), recta((250, 186), (258, 192)),
+                      recta((322, 180), (330, 186)), recta((330, 186), (322, 192))))
+    check(len(d) == 1 and "apunta a" not in d[0], "una flecha con dos puntas no apunta a un solo lado", d[0][:160])
     for letra, trazos in (("T", (recta((250, 170), (250, 200)), recta((242, 170), (259, 170)))),
                           ("i", (recta((250, 176), (250, 204)), recta((250, 168), (250, 171)))),
                           ("!", (recta((250, 165), (250, 193)), recta((250, 198), (251, 201))))):

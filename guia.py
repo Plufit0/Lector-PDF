@@ -1102,13 +1102,18 @@ def _armar_flechas(grupos):
                 cerca = min(_dist(p, punta) for p in s[0])
                 if _es_cabeza(s[0], punta, cola, L) and (g["cual"] is None or cerca <= 4):
                     candidatas.append((cerca, i, j, punta))
-    puestas, cuerpos = set(), {}
+    puestas, cuerpos, dos_puntas = set(), {}, set()
     for _c, i, j, punta in sorted(candidatas, key=lambda c: c[0]):
-        if i in puestas or i in cuerpos or j in puestas or cuerpos.get(j, (punta,))[0] is not punta:
+        if i in puestas or i in cuerpos or j in puestas:
+            continue
+        if cuerpos.get(j, (punta,))[0] is not punta:
+            dos_puntas.add(j)       # una flecha para cada lado: no se elige uno
             continue
         puestas.add(i)
         cuerpos.setdefault(j, (punta, []))[1].append(i)
     for j, (_p, cabeza) in cuerpos.items():
+        if j in dos_puntas:
+            continue
         junto = {"marcas": sum((grupos[i]["marcas"] for i in cabeza), list(grupos[j]["marcas"]))}
         if _flecha(junto):
             grupos[j]["marcas"] = junto["marcas"]
