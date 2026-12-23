@@ -15,6 +15,7 @@ se mande va a llegar incompleta o corrida de lugar.
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -3296,6 +3297,33 @@ def probar_principal(app, tmp, origen):
             igual = abierto.read() == antes_bytes
         check(fallo and igual and not os.path.exists(sin_clave + ".tmp-lector"),
               "con la copia abierta en otro programa, avisa y no la toca")
+
+    print("\n== 23b. Una copia que sale rota no se da por guardada ==")
+    una = {0: [{"tipo": "texto", "x": 60.0, "y": 60.0, "texto": "no me pierdas",
+                "color": (0.9, 0.2, 0.2)}]}
+    guardar_pdf = A.pymupdf.Document.save
+
+    def sin_marcas(doc, ruta, *a, **k):         # lo que pasaba con un PDF dañado
+        shutil.copyfile(origen, ruta)
+
+    def ilegible(doc, ruta, *a, **k):
+        with open(ruta, "wb") as f:
+            f.write(b"%PDF-1.7 nada")
+    for rota, que in ((sin_marcas, "sin las marcas"), (ilegible, "que no se puede leer")):
+        A.pymupdf.Document.save = rota
+        try:
+            A.guardar(origen, sin_clave, una)
+            fallo = False
+        except A.CopiaRota:
+            fallo = True
+        finally:
+            A.pymupdf.Document.save = guardar_pdf
+        with open(sin_clave, "rb") as f:
+            check(fallo and f.read() == antes_bytes and not os.path.exists(sin_clave + ".tmp-lector"),
+                  "una copia %s avisa y no pisa la anterior" % que)
+    for clave in ("copia_rota", "dlg_no_guardar_roto", "dlg_no_guardar_sin_original"):
+        check(all(A.idiomas.TEXTOS[clave].get(i) for i in ("es", "en")),
+              "%s esta en los dos idiomas" % clave)
 
     print("\n== 24. Con muchas notas el mouse sigue liviano ==")
     muchas = [{"tipo": "texto", "x": 50.0, "y": 10.0 + k * 15, "color": (0, 0, 0),

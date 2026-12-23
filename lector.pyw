@@ -4083,9 +4083,14 @@ class Visor(ttk.Frame):
             return
         except Exception as err:
             errores.anotar(t("err_no_guardar") % destino, err)
-            messagebox.showerror(
-                t("dlg_no_guardar_titulo"),
-                t("dlg_no_guardar_cuerpo") % err, parent=self)
+            # "Guardar como" no arregla ninguno de los dos primeros: no se aconseja.
+            if not os.path.exists(self.ruta):
+                cuerpo = t("dlg_no_guardar_sin_original") % self.ruta
+            elif t("copia_rota") in str(err):
+                cuerpo = t("dlg_no_guardar_roto") % t("copia_rota")
+            else:
+                cuerpo = t("dlg_no_guardar_cuerpo") % err
+            messagebox.showerror(t("dlg_no_guardar_titulo"), cuerpo, parent=self)
             return
         finally:
             self._ocupado(False)

@@ -386,6 +386,21 @@ TEXTOS = {
               "probá con Guardar como… (Ctrl+Shift+S) y otro nombre.",
         "en": "%s\n\nThe previous PDF is untouched and your marks are still on screen:\n"
               "try Save as… (Ctrl+Shift+S) with a different name."},
+    "copia_rota": {
+        "es": "Este PDF está dañado por dentro y la copia salía incompleta.",
+        "en": "This PDF is damaged inside and the copy came out incomplete."},
+    "dlg_no_guardar_roto": {
+        "es": "%s\n\nNo se guardó nada y tus marcas no se pierden: vuelven a aparecer al "
+              "abrir este mismo PDF.\nPara marcarlo y guardarlo, conseguí otra copia, o abrilo en "
+              "el navegador e imprimilo como PDF.",
+        "en": "%s\n\nNothing was saved and your marks are not lost: they come back when you "
+              "open this same PDF.\nTo mark it and save it, get another copy, or open it in your "
+              "browser and print it to PDF."},
+    "dlg_no_guardar_sin_original": {
+        "es": "El PDF original ya no está en:\n%s\n\nVolvé a conectar el disco o ponelo en ese "
+              "lugar, y guardá de nuevo. Tus marcas siguen en pantalla.",
+        "en": "The original PDF is no longer at:\n%s\n\nReconnect the drive or put the file back "
+              "there, and save again. Your marks are still on screen."},
 
     # ----------------------------------------------------- dialogo guardado --
     # Rehecho en sept-2026: ya no hay mensaje para pegar. La devolucion trae una

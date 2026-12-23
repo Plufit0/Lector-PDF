@@ -37,6 +37,7 @@ DECISIONES DE DISENO (no cambiar sin leer esto):
 """
 
 import functools
+import gc
 import os
 
 import pymupdf
@@ -152,6 +153,34 @@ class MarcasNoGuardadas(Exception):
         self.ruta = ruta
         super().__init__(idiomas.t("fallo_marcas")
                          % (len(fallos), "; ".join(fallos[:4])))
+
+
+class CopiaRota(Exception):
+    """Lo que se iba a guardar no se puede volver a leer entero. No se guardo nada."""
+
+
+def _revisar_copia(ruta, hojas, nombres):
+    """Lee lo recien escrito antes de darlo por bueno.
+
+    Con un PDF dañado, save() puede no quejarse y dejar un archivo sin hojas, o
+    sin marcas (visto el 2026-12-23 con dañados al azar): se avisaba "guardado",
+    se pisaba la copia buena y se borraba el borrador.
+    nombres: {numero de hoja en el archivo nuevo: nombres de las marcas de esa hoja}.
+    """
+    try:
+        doc = pymupdf.open(ruta)
+        try:
+            # Todas las hojas tienen que abrir (en el original abrieron todas para limpiarlas).
+            entera = doc.page_count == hojas and all(
+                nombres.get(n, set()) <= ({(a.info or {}).get("id") for a in pagina.annots()}
+                                          if n in nombres else set())
+                for n, pagina in enumerate(doc))
+        finally:
+            doc.close()
+    except Exception:
+        entera = False
+    if not entera:
+        raise CopiaRota(idiomas.t("copia_rota"))
 
 
 def limpiar_nombre(nombre):
@@ -622,6 +651,7 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
     # que ya estaba guardada queda como estaba.
     salida = ruta_destino + ".tmp-lector"
     fallos = []   # marcas que no se pudieron escribir; se avisan, no se ocultan
+    nombradas = {}  # hoja -> nombres que tienen que estar al releer la copia
     poner_nombres(marcas)
 
     doc = _abrir(ruta_origen, clave)
@@ -639,6 +669,7 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
         # Las palabras de cada hoja, leidas ANTES de poner las marcas: la guia
         # dice sobre que texto del documento cae cada marca.
         entradas = []
+        hojas_antes = doc.page_count
         try:
             palabras = {n: guia.palabras_de(doc[n]) for n in marcas
                         if 0 <= n < doc.page_count and marcas[n]}
@@ -724,6 +755,7 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
                 escritas[marca["nombre"]] = annot.xref
                 try:
                     _poner_nombre(doc, annot, marca)
+                    nombradas.setdefault(numero, set()).add((annot.info or {}).get("id"))
                 except Exception as e:
                     fallos.append(idiomas.t("fallo_nombre") % (que, e))
                 try:
@@ -778,8 +810,11 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
         except Exception:
             pass
 
+        hojas = doc.page_count
         doc.save(salida, garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_NONE)
         doc.close()
+        # La hoja-guia va adelante: corre los numeros.
+        _revisar_copia(salida, hojas, {n + hojas - hojas_antes: v for n, v in nombradas.items()})
         # Que este de verdad en el disco antes de pisar la copia anterior: si no,
         # un corte de luz justo aca podia dejar el archivo vacio.
         with open(salida, "rb+") as f:
@@ -792,6 +827,9 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
         # Nunca dejar un .tmp-lector tirado al lado del PDF.
         if not doc.is_closed:
             doc.close()
+        # Un PDF que no se pudo abrir sigue tomado hasta que Python lo junta, y
+        # Windows no deja borrar un archivo tomado.
+        gc.collect()
         try:
             os.remove(salida)
         except OSError:

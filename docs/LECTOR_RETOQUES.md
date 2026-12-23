@@ -46,12 +46,13 @@ Marcas al azar de `prueba_marcas.py`: 10.000 sueltas y 3.600 combinadas.
 | Una marca por hoja | 97,0 % | 3,0 % | 0 |
 | Varias por hoja | 95,2 % | 4,8 % | 0 |
 
+## El guardado con un PDF dañado
+
+- Antes de darla por guardada, la copia se vuelve a leer: tienen que abrir todas las hojas y estar todas las marcas. Si no, avisa, no pisa la copia anterior y el borrador queda. Antes decía que salió bien y se perdía el trabajo.
+- Comprobado con unos 1.550 PDF dañados al azar en Windows: guarda bien o avisa. En 2.000 hojas suma 0,05 segundos.
+- Si el original ya no está (pendrive, red), el cartel lo dice y pide volver a conectarlo; ya no aconseja "Guardar como", que tampoco anda sin el original.
+
 ## Queda sin tocar
-
-Son del guardado, que en esta tanda no se tocaba:
-
-- Con algunos PDF dañados, Guardar dice que salió bien y la copia queda sin hojas ni marcas, y el borrador se borra. Es raro (unos 20 de 6.500 archivos dañados al azar), pero se pierde el trabajo. Falta controlar en `anotaciones.guardar` cuántas hojas quedaron antes de reemplazar la copia.
-- Si el original ya no está (pendrive, red), "Guardar como" tampoco anda, aunque el cartel lo aconseja. Las marcas quedan en el borrador.
 
 Vistos sin prueba propia, menores:
 
