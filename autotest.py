@@ -9,6 +9,8 @@ se mande va a llegar incompleta o corrida de lugar.
 
     python autotest.py
     python autotest.py trabas      (solo la parte que mide las pausas)
+    python autotest.py principal | marcas | resto      (las otras partes, para
+                                    correrlas a la vez en ventanas distintas)
 """
 
 import os
@@ -468,10 +470,35 @@ def main():
     print("\n== 1. Abrir el programa y el PDF ==")
     app = lector.App()
     app.update()
-    if sys.argv[1:] == ["trabas"]:
+    partes = sys.argv[1:] or ["principal", "trabas", "marcas", "resto"]
+    if "principal" in partes:
+        probar_principal(app, tmp, origen)
+    if "trabas" in partes:
         probar_trabas(app, tmp)
-        app.destroy()
-        return resumen(tmp)
+    if "marcas" in partes:
+        probar_marcas()
+    if "resto" in partes:
+        probar_guia()
+        probar_raros(app, tmp)
+        probar_memoria(tmp)
+        probar_teclado(app, tmp)
+        probar_aviso_copia(app, tmp)
+        probar_fieles(app, tmp)
+
+    print("\n== 16. Sin dialogos inesperados ==")
+    # Los que la propia prueba provoca a proposito no cuentan.
+    esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar",
+                 "askyesno: Marcas sin guardar", "showwarning: Ese es el original")
+    inesperados = [d for d in dialogos if not d.startswith(esperados)]
+    check(not inesperados, "el programa no tuvo que mostrar ningun error por su cuenta",
+          " || ".join(inesperados)[:300])
+
+    app.destroy()
+    return resumen(tmp)
+
+
+def probar_principal(app, tmp, origen):
+    """El recorrido entero: abrir, marcar, guardar, reabrir y leer lo guardado."""
     app.abrir_pdf(origen)
     esperar(app, 0.15)      # que ya haya corrido el "hoja entera" del arranque
     v = app.visor
@@ -2389,24 +2416,6 @@ def main():
         A.rect_marca(mk)
     ms = (time.perf_counter() - t0) * 1000
     check(ms < 20, "medir 40 notas en cada movimiento no se siente", "%.1f ms" % ms)
-
-    probar_trabas(app, tmp)
-    probar_guia()
-    probar_raros(app, tmp)
-    probar_memoria(tmp)
-    probar_teclado(app, tmp)
-    probar_aviso_copia(app, tmp)
-
-    print("\n== 16. Sin dialogos inesperados ==")
-    # Los que la propia prueba provoca a proposito no cuentan.
-    esperados = ("showerror: No se pudo abrir", "askyesnocancel: Hay marcas sin guardar",
-                 "askyesno: Marcas sin guardar", "showwarning: Ese es el original")
-    inesperados = [d for d in dialogos if not d.startswith(esperados)]
-    check(not inesperados, "el programa no tuvo que mostrar ningun error por su cuenta",
-          " || ".join(inesperados)[:300])
-
-    app.destroy()
-    return resumen(tmp)
 
 
 def resumen(tmp):

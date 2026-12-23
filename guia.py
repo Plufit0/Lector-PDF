@@ -82,24 +82,53 @@ TEXTOS = {
     "arriba": {"es": "por arriba", "en": "above"},
     "circulo": {"es": 'Es un círculo (una línea que se cierra) que <b>encierra</b>: <b>"%s"</b>.',
                 "en": 'It is a circle (a closed line) that <b>encloses</b>: <b>"%s"</b>.'},
-    "circulo_vacio": {"es": "Es un círculo (una línea que se cierra) sin texto adentro. "
-                            "La forma se ve en la hoja.",
-                      "en": "It is a circle (a closed line) with no text inside. "
-                            "The shape can be seen on the page."},
+    "roza": {"es": ' También roza: "%s".', "en": ' It also brushes against: "%s".'},
+    "en_renglon": {"es": ' Está en el renglón: "%s".', "en": ' It is on the line: "%s".'},
+    "mas_arriba": {"es": ' Justo encima dice: "%s".', "en": ' Right above it says: "%s".'},
+    "circulo_vacio": {"es": "Es un círculo (una línea que se cierra) sin texto adentro%s.",
+                      "en": "It is a circle (a closed line) with no text inside%s."},
+    "circulo_casilla": {"es": "Es un círculo (una línea que se cierra) alrededor de una casilla%s.",
+                        "en": "It is a circle (a closed line) around a checkbox%s."},
     "flecha": {"es": 'Parece una <b>flecha</b>: sale %s y <b>apunta a</b> <b>"%s"</b>.',
                "en": 'It looks like an <b>arrow</b>: it starts %s and <b>points at</b> <b>"%s"</b>.'},
     "de_la_nota": {"es": 'de la nota "%s"', "en": 'from the note "%s"'},
     "de_cerca": {"es": 'de cerca de "%s"', "en": 'near "%s"'},
     "vertical": {"es": 'Es una raya vertical al costado de estos renglones (los marca): "%s".',
                  "en": 'It is a vertical line beside these lines of text (it marks them): "%s".'},
-    "tilde": {"es": 'Parece una <b>tilde de visto</b> (✓) junto a <b>"%s"</b>.',
-              "en": 'It looks like a <b>check mark</b> (✓) next to <b>"%s"</b>.'},
+    "tilde": {"es": "Parece una <b>tilde de visto</b> (✓)%s.",
+              "en": "It looks like a <b>check mark</b> (✓)%s."},
+    # Dónde cae una marca que no está encima de un texto (una tilde, una X en una
+    # casilla). Se pega atrás de la frase que dice qué es.
+    "en_casilla": {"es": " hecha en una casilla", "en": " made in a checkbox"},
+    "junto": {"es": ' junto a <b>"%s"</b>', "en": ' next to <b>"%s"</b>'},
+    "altura": {"es": '; a su misma altura: <b>"%s"</b>', "en": '; at its same height: <b>"%s"</b>'},
+    "entre_lados": {"es": ', entre "%s" (a su izquierda) y "%s" (a su derecha): no está claro a cuál '
+                          'se refiere',
+                    "en": ', between "%s" (on its left) and "%s" (on its right): it is not clear which '
+                          'one it refers to'},
+    "entre_renglones": {"es": ', entre dos renglones, "%s" y "%s": no está claro a cuál se refiere',
+                        "en": ', between two lines, "%s" and "%s": it is not clear which one it refers to'},
+    "encima_columna": {"es": '; justo encima: "%s"', "en": '; right above: "%s"'},
+    "abarca": {"es": '; abarca la altura de estos renglones: "%s"',
+               "en": '; it spans the height of these lines: "%s"'},
+    "sin_altura": {"es": ", sin texto a su altura; justo encima: \"%s\"; justo debajo: \"%s\"",
+                   "en": ", with no text at its height; right above: \"%s\"; right below: \"%s\""},
     "resaltado": {"es": "<b>resaltado</b> %s.", "en": "<b>highlight</b>, %s."},
     "resaltado_det": {"es": 'La persona resaltó este texto del documento: <b>"%s"</b>.',
                       "en": 'The person highlighted this text of the document: <b>"%s"</b>.'},
     "amarillo": {"es": "amarillo", "en": "yellow"},
     "encima_de": {"es": 'Está dibujado encima de este texto: "%s". La forma se ve en la hoja.',
                   "en": 'It is drawn over this text: "%s". The shape can be seen on the page.'},
+    "suelto": {"es": "Es un dibujo sin texto debajo%s. La forma se ve en la hoja.",
+               "en": "It is a drawing with no text under it%s. The shape can be seen on the page."},
+    "raya_duda": {"es": 'Está dibujado encima de este texto: "%s". Es una raya casi horizontal que pasa por '
+                        'el borde de abajo de las letras: puede ser un subrayado o un tachado, no es seguro.',
+                  "en": 'It is drawn over this text: "%s". It is a nearly horizontal line along the bottom '
+                        'edge of the letters: it may be an underline or a strikethrough, it is not certain.'},
+    "raya_entre": {"es": 'Es una raya casi horizontal entre dos renglones, "%s" (arriba) y "%s" (abajo): '
+                         'no está claro a cuál se refiere.',
+                   "en": 'It is a nearly horizontal line between two lines of text, "%s" (above) and "%s" '
+                         '(below): it is not clear which one it refers to.'},
     "en_blanco": {"es": 'Está en un espacio en blanco, sin texto debajo. Texto justo encima: "%s"%s. '
                         'La forma del dibujo se ve en la hoja.',
                   "en": 'It is in a blank space, with no text under it. Text right above: "%s"%s. '
@@ -122,8 +151,25 @@ TEXTOS = {
                   "en": 'Location: right above, "%s"; at the same height, "%s"; right below, "%s".'},
     "cruz": {"es": 'Es una <b>cruz (X)</b> hecha sobre <b>"%s"</b> (suele querer decir tachar o que está mal).',
              "en": 'It is a <b>cross (X)</b> drawn over <b>"%s"</b> (usually means strike out or wrong).'},
+    "cruz_casilla": {"es": "Es una <b>cruz (X)</b>%s. Una casilla marcada con una X suele ser la opción elegida.",
+                     "en": "It is a <b>cross (X)</b>%s. A checkbox marked with an X is usually the chosen option."},
+    "cruz_lado": {"es": "Es una <b>cruz (X)</b>%s. Está al lado del texto, no encima: puede querer decir "
+                        "que elige eso o que está mal, no es seguro.",
+                  "en": "It is a <b>cross (X)</b>%s. It is beside the text, not over it: it may mean that "
+                        "this is chosen or that it is wrong, it is not certain."},
+    "cruz_corta": {"es": 'Es una <b>cruz (X)</b> hecha sobre <b>"%s"</b>%s. Puede querer decir que elige '
+                         'eso o que lo tacha: no es seguro.',
+                   "en": 'It is a <b>cross (X)</b> drawn over <b>"%s"</b>%s. It may mean that this is '
+                         'chosen or struck out: it is not certain.'},
     "linea": {"es": "Es una línea recta que va de %s a %s (puede ser una flecha o una unión).",
               "en": "It is a straight line going from %s to %s (it may be an arrow or a connector)."},
+    "pasa_por": {"es": ' Pasa por encima de: "%s".', "en": ' It passes over: "%s".'},
+    "apunta_duda": {"es": 'Parece una <b>flecha</b>: sale %s y termina entre "%s" y "%s"; no está claro a '
+                          'cuál apunta.',
+                    "en": 'It looks like an <b>arrow</b>: it starts %s and ends between "%s" and "%s"; it is '
+                          'not clear which one it points at.'},
+    "quiza_flecha": {"es": ' Puede ser una flecha: la punta queda cerca de "%s".',
+                     "en": ' It may be an arrow: its tip ends near "%s".'},
     "junto_a": {"es": 'cerca de "%s"', "en": 'near "%s"'},
     "sin_texto": {"es": "un lugar sin texto (%s de la hoja)", "en": "a spot with no text (%s of the page)"},
     "zona": {"es": " En la hoja está %s.", "en": " On the page it is %s."},
@@ -173,25 +219,113 @@ def _nombre_color(c):
 
 def palabras_de(pagina):
     """Palabras de la hoja (sin las marcas propias) con su recuadro.
-    Si la hoja es un escaneo, salen del OCR (ver ocr.py)."""
+    Si la hoja es un escaneo, salen del OCR (ver ocr.py).
+
+    Cada recuadro lleva además .base, la altura de la línea donde se apoyan las
+    letras: es lo que separa un subrayado pegado al texto de un tachado bajo. El
+    recuadro solo no alcanza, porque cada tipo de letra deja otro aire abajo."""
     salida = []
     leidas = ocr.palabras(pagina)
-    if leidas and ocr.de_imagen(pagina, leidas):
+    foto = bool(leidas) and ocr.de_imagen(pagina, leidas)
+    if foto:
         leidas = ocr.sin_basura(leidas)
+    apoyos = {} if foto or pagina.rotation else _apoyos(pagina)
     for w in leidas:
         t = _limpio(w[4])
         if t:
-            salida.append((pymupdf.Rect(w[:4]), t))
+            r = pymupdf.Rect(w[:4])
+            if foto:
+                # El recuadro del OCR es justo el de la tinta: sin letras que
+                # bajen (g, p, q...), termina en la línea.
+                r.base = r.y1 if not set(t) & set("gjpqy,;()[]{}|Q") else r.y0 + 0.79 * r.height
+            else:
+                r.base = next((y for y, x0, x1 in apoyos.get(round(r.y0), ())
+                               if x0 - 1 <= r.x0 <= x1 and r.y0 + 0.5 * r.height < y <= r.y1), None)
+            salida.append((r, t))
+    return salida
+
+
+def _apoyos(pagina):
+    """{y de arriba: [(línea de apoyo, x0, x1)]} de cada tramo de texto derecho."""
+    salida = {}
+    try:
+        for bloque in pagina.get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)["blocks"]:
+            for linea in bloque.get("lines", ()):
+                if abs(linea["dir"][0] - 1) < 0.01:
+                    for tr in linea["spans"]:
+                        x0, y0, x1, _y1 = tr["bbox"]
+                        for y in {round(y0), round(y0 + 0.3), round(y0 - 0.3)}:
+                            salida.setdefault(y, []).append((tr["origin"][1], x0, x1))
+    except Exception:
+        return {}
+    return salida
+
+
+def casillas_de(pagina):
+    """Las casillas para marcar de la hoja: cuadraditos o redondeles dibujados y
+    las de un formulario. Las escritas con letras ("[ ]", "☐") salen del texto."""
+    salida = []
+
+    def sirve(r):
+        return 5 <= r.width <= 26 and 5 <= r.height <= 26 and 0.7 < r.width / r.height < 1.4
+
+    try:
+        for w in pagina.widgets():
+            if w.field_type in (pymupdf.PDF_WIDGET_TYPE_CHECKBOX, pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON):
+                salida.append(pymupdf.Rect(w.rect) * pagina.rotation_matrix)
+    except Exception:
+        pass
+    try:
+        # En un plano hay miles de rayas y mirarlas demora el guardado: ahí las
+        # casillas no se buscan y la guía dice solo a qué altura está la marca.
+        if len(pagina.read_contents()) < 400000:
+            for d in pagina.get_cdrawings():
+                r = pymupdf.Rect(d["rect"])
+                if sirve(r):
+                    salida.append(r * pagina.rotation_matrix)
+    except Exception:
+        pass
+    unicas = []
+    for r in salida:
+        r = pymupdf.Rect(r).normalize()
+        if not any(_comun(r, u) > 0.5 * min(r.width * r.height, u.width * u.height) for u in unicas):
+            unicas.append(r)
+    return unicas
+
+
+_CASILLA = re.compile(r"^(\[[ _.xX]?\]|\([ _.]?\)|[☐☑☒□■◻◼▢❏❐❑❒○◯●⚪⬜🔲🔳])$")
+_ROTULO = re.compile(r"^(\(?[A-Za-z0-9]{1,2}[).:]|[-•●▪–])$")
+
+
+def _casillas_escritas(palabras):
+    """Las casillas hechas con letras: "☐", "[]" o "[" y "]" sueltos."""
+    salida = []
+    for i, (wr, t) in enumerate(palabras):
+        if _CASILLA.match(t):
+            salida.append(pymupdf.Rect(wr))
+        elif t in "[(" and i + 1 < len(palabras):
+            otro, cierre = palabras[i + 1]
+            if cierre == {"[": "]", "(": ")"}[t] and abs(otro.y0 - wr.y0) < 3 and 0 <= otro.x0 - wr.x1 < 25:
+                salida.append(pymupdf.Rect(wr) | otro)
     return salida
 
 
 def _filas(palabras):
-    filas = {}
-    for wr, t in palabras:
-        filas.setdefault(round(wr.y0 / 4.0), []).append((wr, t))
-    for ws in filas.values():
-        ws.sort(key=lambda p: p[0].x0)
-    return list(filas.values())
+    """Las palabras de cada renglón, de izquierda a derecha, de arriba a abajo. Por
+    el centro y no por el borde: una negrita o una letra más grande arranca un
+    poco más arriba y, si no, el renglón salía partido o desordenado."""
+    filas = []
+    for wr, t in sorted(palabras, key=lambda p: (p[0].y0 + p[0].y1, p[0].x0)):
+        medio, alto = (wr.y0 + wr.y1) / 2.0, wr.height
+        for f in reversed(filas[-4:]):
+            if abs(medio - f[0]) <= 0.35 * min(alto, f[1]):
+                f[2].append((wr, t))
+                break
+        else:
+            filas.append((medio, alto, [(wr, t)]))
+    for f in filas:
+        f[2].sort(key=lambda p: p[0].x0)
+    return [f[2] for f in filas]
 
 
 def _canaletas(palabras):
@@ -255,14 +389,16 @@ def _renglones(palabras, canaletas=()):
 def _juntar(ws, canaletas=()):
     """Palabras en orden de lectura; " / " marca el salto de renglón para no
     inventar una frase seguida que en el documento no existe."""
-    ws = sorted(ws, key=lambda p: (_columna(p[0], canaletas), round(p[0].y0 / 4), p[0].x0))
-    partes, antes = [], None
-    for wr, t in ws:
-        if antes is not None and abs(wr.y0 - antes) >= 4:
-            partes.append("/")
-        partes.append(t)
-        antes = wr.y0
-    return " ".join(partes)
+    columnas = {}
+    for p in ws:
+        columnas.setdefault(_columna(p[0], canaletas), []).append(p)
+    return " / ".join(" ".join(t for _, t in fila)
+                      for _, col in sorted(columnas.items()) for fila in _filas(col))
+
+
+def _citar(ws, canaletas=()):
+    """Como _juntar, sin los corchetes de una casilla escrita."""
+    return _juntar([w for w in ws if not _CASILLA.match(w[1]) and w[1] not in "[]()"] or ws, canaletas)
 
 
 def _vecinos(renglones, rect):
@@ -293,45 +429,19 @@ def _debajo(palabras, rect, fraccion, canaletas=()):
                     if _comun(wr, rect) > fraccion * wr.width * wr.height], canaletas)
 
 
+# ------------------------------------------------- qué forma tiene un trazo ----
+#
+# La regla que manda: lo que la persona marcó le llega a la IA como lo quiso
+# decir. Cada forma se afirma solo si es clara; ante la duda, "dibujado encima
+# de" y el texto, nunca un gesto distinto del que se hizo.
+
 def _plano(trazo):
     """True si el trazo es una raya acostada (un tachado o un subrayado)."""
     xs, ys = [p[0] for p in trazo], [p[1] for p in trazo]
     ancho, alto = max(xs) - min(xs), max(ys) - min(ys)
+    if alto >= 14 and _largo(trazo) > 1.6 * ancho:
+        return False        # va y vuelve tan separado que rodea: es un óvalo chato
     return ancho >= 2 * alto and alto <= max(9.0, 0.12 * ancho)
-
-
-def _agrupar_dibujos(dibujos):
-    """Trazos que se tocan (12 pt de margen) son UN dibujo: una cara hecha con
-    siete trazos es una marca, no siete. dibujos: [(marca, rect)].
-
-    No se juntan dos colores distintos (el color suele querer decir algo) ni dos
-    rayas de renglones distintos: tachar dos renglones seguidos daba un borron
-    "dibujado encima del texto" en vez de dos tachados."""
-    grupos = [{"marcas": [mk], "rect": pymupdf.Rect(r)} for mk, r in dibujos]
-    unidos = True
-    while unidos:
-        unidos = False
-        for i in range(len(grupos)):
-            for j in range(i + 1, len(grupos)):
-                a = grupos[i]["rect"] + (-12, -12, 12, 12)
-                if a.intersects(grupos[j]["rect"]) and _se_juntan(grupos[i], grupos[j]):
-                    grupos[i]["marcas"] += grupos[j]["marcas"]
-                    grupos[i]["rect"] |= grupos[j]["rect"]
-                    del grupos[j]
-                    unidos = True
-                    break
-            if unidos:
-                break
-    return grupos
-
-
-def _se_juntan(a, b):
-    if tuple(a["marcas"][0]["color"]) != tuple(b["marcas"][0]["color"]):
-        return False
-    ta, tb = _trazos(a), _trazos(b)
-    if ta and tb and all(_plano(t) for t in ta + tb):
-        return abs((a["rect"].y0 + a["rect"].y1) - (b["rect"].y0 + b["rect"].y1)) <= 14   # 7 pt de centro a centro
-    return True
 
 
 def _largo(trazo):
@@ -343,57 +453,534 @@ def _dist(a, b):
 
 
 def _adentro(punto, poligono):
-    """True si el punto cae dentro del camino cerrado (regla del rayo)."""
+    """True si el camino cerrado da la vuelta alrededor del punto. Se cuentan las
+    vueltas: un círculo repasado dos veces también encierra."""
     x, y = punto
-    dentro = False
+    vueltas = 0
     for (x0, y0), (x1, y1) in zip(poligono, poligono[1:] + poligono[:1]):
         if (y0 > y) != (y1 > y) and x < (x1 - x0) * (y - y0) / ((y1 - y0) or 1e-9) + x0:
-            dentro = not dentro
-    return dentro
+            vueltas += 1 if y1 > y0 else -1
+    return vueltas != 0
 
 
-def _cerca_de(palabras, punto, tope=45.0, renglon=False):
-    """La palabra más cercana a un punto (la punta de una flecha), o con
-    renglon=True el renglón entero de esa palabra (para una tilde)."""
-    if not palabras:
-        return ""
-    wr, t = min(palabras, key=lambda p: _dist(punto, ((p[0].x0 + p[0].x1) / 2, (p[0].y0 + p[0].y1) / 2)))
-    centro = ((wr.x0 + wr.x1) / 2, (wr.y0 + wr.y1) / 2)
-    if _dist(punto, centro) > tope + wr.width / 2:
-        return ""
-    if renglon:
-        # Solo las palabras seguidas en ese renglón (no la otra columna).
-        fila = sorted([p for p in palabras if abs(p[0].y0 - wr.y0) < 4], key=lambda p: p[0].x0)
-        k = fila.index((wr, t))
-        i, j = k, k
-        while i > 0 and fila[i][0].x0 - fila[i - 1][0].x1 < 28:
-            i -= 1
-        while j < len(fila) - 1 and fila[j + 1][0].x0 - fila[j][0].x1 < 28:
-            j += 1
-        return " ".join(p[1] for p in fila[i:j + 1])
-    return t
+def _superficie(trazo):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(trazo, trazo[1:] + trazo[:1]))) / 2.0
+
+
+def _caja(trazos):
+    xs, ys = [p[0] for t in trazos for p in t], [p[1] for t in trazos for p in t]
+    return pymupdf.Rect(min(xs), min(ys), max(xs), max(ys))
+
+
+def _recta(trazo):
+    """Raya recta aunque la mano tiemble: se mide cuánto se aparta de la recta
+    entre sus puntas (sumando el largo, el temblor del mouse la hacía "curva")."""
+    (ax, ay), (bx, by) = trazo[0], trazo[-1]
+    cuerda = _dist(trazo[0], trazo[-1])
+    if cuerda < 6:
+        return False
+    return all(abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / cuerda <= max(3.0, 0.1 * cuerda)
+               for x, y in trazo)
 
 
 def _trazos(grupo):
     return [tr for mk in grupo["marcas"] for tr in mk["trazos"] if len(tr) >= 2]
 
 
+def _letras(wr):
+    """(arriba, abajo) del cuerpo de las letras: donde termina una minúscula y la
+    línea donde se apoyan."""
+    base = getattr(wr, "base", None) or wr.y0 + 0.79 * wr.height
+    return wr.y0 + 0.35 * (base - wr.y0), base
+
+
+def _pasadas(trazos, x):
+    """A qué alturas cruzan los trazos la vertical x."""
+    salida = []
+    for t in trazos:
+        for (x0, y0), (x1, y1) in zip(t, t[1:]):
+            if x0 <= x < x1 or x1 <= x < x0:
+                salida.append(y0 + (y1 - y0) * (x - x0) / (x1 - x0))
+    return salida
+
+
+def _como_la_cruza(trazos, wr, x0, x1):
+    """Qué le hacen los trazos a una palabra: 'medio', 'debajo', 'arriba',
+    'rodea', 'duda' o None (no la tocan)."""
+    alta, base = _letras(wr)
+    cuerpo = base - wr.y0
+    a, b = max(wr.x0, x0), min(wr.x1, x1)
+    votos = {}
+    for k in (0.15, 0.4, 0.6, 0.85):
+        ys = [y for y in _pasadas(trazos, a + (b - a) * k)
+              if wr.y0 - 0.6 * cuerpo <= y <= base + 0.75 * cuerpo]
+        if not ys:
+            continue
+        medio = [y for y in ys if alta <= y < base - 0.1 * cuerpo]
+        bajo = [y for y in ys if y >= base - 0.02 * cuerpo]
+        alto = [y for y in ys if y < alta]
+        if alto and bajo:
+            como = "rodea"
+        elif len(bajo) == len(ys):
+            como = "debajo"
+        elif len(alto) == len(ys):
+            como = "arriba"
+        elif medio and not alto and max(ys) < base + 0.12 * cuerpo:
+            como = "medio"          # un ida y vuelta, aunque una pasada quede baja
+        elif medio and not bajo and min(ys) > alta - 0.25 * cuerpo:
+            como = "medio"
+        else:
+            como = "duda"
+        votos[como] = votos.get(como, 0) + 1
+    if not votos:
+        return None
+    como = max(votos, key=votos.get)
+    return como if votos[como] >= 0.6 * sum(votos.values()) else "duda"
+
+
 def _circulo(grupo, palabras, canaletas=()):
-    """Un trazo que se cierra sobre sí mismo: dice qué palabras quedan adentro."""
+    """Un trazo que se cierra sobre sí mismo: (lo que queda adentro, lo que apenas
+    roza), en palabras. None si no es un círculo claro.
+
+    No se afloja cuánto tiene que cerrar: un tachado de ida y vuelta también
+    termina cerca de donde empezó. Por eso, además, tiene que pasar por encima y
+    por debajo de las letras: el tachado va y viene por adentro."""
     trs = _trazos(grupo)
     if len(trs) != 1:
         return None
     tr = trs[0]
-    r = grupo["rect"]
+    r = _caja([tr])
     lado = max(r.width, r.height)
-    if min(r.width, r.height) < 8 or _dist(tr[0], tr[-1]) > 0.3 * lado or _largo(tr) < 2.2 * lado:
+    if (min(r.width, r.height) < 8 or _dist(tr[0], tr[-1]) > 0.3 * lado or _largo(tr) < 1.8 * lado
+            or _superficie(tr) < 0.6 * r.width * r.height):
         return None
-    dentro = [(wr, t) for wr, t in palabras
-              if _adentro(((wr.x0 + wr.x1) / 2, (wr.y0 + wr.y1) / 2), tr)]
-    return _juntar(dentro, canaletas) if dentro else ""
+    dentro, roza = [], []
+    for wr, t in palabras:
+        if not _comun(wr, r):
+            continue
+        x = (wr.x0 + wr.x1) / 2.0
+        alta, base = _letras(wr)
+        if _adentro((x, (alta + base) / 2.0), tr):
+            # Entera (del borde de las minúsculas a la línea) o apenas mordida.
+            if _adentro((x, alta + 0.12 * (base - alta)), tr) and _adentro((x, base - 0.12 * (base - alta)), tr):
+                dentro.append((wr, t))
+            else:
+                roza.append((wr, t))
+    # La casilla escrita ("[ ]") no es texto: es lo mismo que rodear una dibujada.
+    dentro = [w for w in dentro if not _CASILLA.match(w[1]) and w[1] not in "[]()"]
+    roza = [w for w in roza if not _CASILLA.match(w[1]) and w[1] not in "[]()"]
+    if roza and not dentro:
+        return None                 # corta las letras al medio: no se afirma nada
+    return dentro, roza
 
 
-def _flecha(grupo, palabras):
+def _rodeadas(grupo, palabras):
+    """Para lo que no tiene una forma clara: las palabras que el dibujo pisa o
+    rodea. Con el recuadro entero se nombraba también a los renglones vecinos."""
+    trs = _trazos(grupo)
+    if not trs:
+        return []
+    r = _caja(trs)
+    salida = []
+    for wr, t in palabras:
+        if not _comun(wr, r + (-1, -1, 1, 1)):
+            continue
+        alta, base = _letras(wr)
+        x0, x1 = max(wr.x0, r.x0), min(wr.x1, r.x1)
+        toca = any(alta - 1 <= y <= base + 2 for k in (0.1, 0.3, 0.5, 0.7, 0.9)
+                   for y in _pasadas(trs, x0 + (x1 - x0) * k))
+        toca = toca or any(wr.x0 <= x <= wr.x1 and alta <= y <= base for tr in trs for x, y in tr)
+        medio = ((wr.x0 + wr.x1) / 2.0, (alta + base) / 2.0)
+        if toca or any(len(tr) > 5 and _adentro(medio, tr) for tr in trs):
+            salida.append((wr, t))
+    return salida
+
+
+def _corte(a, b):
+    """Punto donde se cortan en X dos trazos casi rectos, o None."""
+    if not (_recta(a) and _recta(b)):
+        return None
+    (ax, ay), (bx, by) = a[0], a[-1]
+    (cx, cy), (dx, dy) = b[0], b[-1]
+    den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
+    if not den:
+        return None
+    u = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den
+    v = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den
+    if not (0.15 < u < 0.85 and 0.15 < v < 0.85):
+        return None
+    pa = (by - ay) / ((bx - ax) or 1e-9)
+    pc = (dy - cy) / ((dx - cx) or 1e-9)
+    if pa * pc >= 0 or min(abs(pa), abs(pc)) < 0.03:
+        return None
+    return ax + u * (bx - ax), ay + u * (by - ay)
+
+
+def _cruz(grupo):
+    """El punto donde se cortan las dos rayas de una X, o None."""
+    trs = _trazos(grupo)
+    return _corte(*trs) if len(trs) == 2 else None
+
+
+def _tilde(grupo):
+    """Tilde de "listo" (✓): un trazo que baja y vuelve a subir más. Devuelve
+    el vértice, o None. Sirve también dibujada al revés, desde la punta larga."""
+    trs = _trazos(grupo)
+    if len(trs) != 1:
+        return None
+    tr = trs[0]
+    r = _caja(trs)
+    if not 6 <= max(r.width, r.height) <= 70 or r.height < 4:
+        return None
+    if tr[-1][0] < tr[0][0]:
+        tr = tr[::-1]
+    k = max(range(len(tr)), key=lambda i: tr[i][1])        # el punto más bajo
+    corto, largo = _largo(tr[:k + 1]), _largo(tr[k:])
+    if corto < 0.08 * largo or corto > largo or corto < 1.5:
+        return None
+    if tr[-1][1] > tr[0][1] - 0.15 * r.height or tr[-1][0] <= tr[k][0] or tr[0][0] >= tr[k][0]:
+        return None          # tiene que terminar arriba y a la derecha de la V
+    for brazo in (tr[:k + 1], tr[k:]):
+        if len(brazo) > 2 and _largo(brazo) > 1.35 * _dist(brazo[0], brazo[-1]) + 3:
+            return None      # un garabato no es una tilde
+    return tr[k]
+
+
+def _raya(grupo, filas):
+    """Si el dibujo es una raya casi horizontal sobre palabras: (cómo pasa,
+    palabras) o ('entre', palabras de arriba, palabras de abajo). Si no, None."""
+    trs = _trazos(grupo)
+    r = grupo["rect"]
+    if not trs or r.width < 2 * r.height or not all(_plano(t) for t in trs):
+        return None
+    caja = _caja(trs)
+    vistas = []             # (cómo, palabras) de cada renglón que la raya toca
+    for fila in filas:
+        linea = [(wr, t) for wr, t in fila["ws"] if wr.y0 < caja.y1 + wr.height and wr.y1 > caja.y0 - wr.height
+                 and min(wr.x1, caja.x1) - max(wr.x0, caja.x0) > 0.5 * wr.width]
+        votos = {}
+        for wr, t in linea:
+            como = _como_la_cruza(trs, wr, caja.x0, caja.x1)
+            if como:
+                votos[como] = votos.get(como, 0) + wr.width
+        if votos:
+            como = max(votos, key=votos.get)
+            if votos[como] < 0.65 * sum(votos.values()):
+                como = "duda"
+            vistas.append((como, linea))
+    vuelve = caja.height > 5 and any(_largo(t) > 1.35 * caja.width for t in trs)
+    for busco in ("medio", "rodea", "duda"):
+        for como, linea in vistas:
+            if como == busco:
+                if vuelve and como != "medio":
+                    return "rara", linea    # va por arriba y vuelve por abajo: no es una raya
+                return ("medio" if como == "medio" else "duda"), linea
+    if vuelve:                  # un óvalo chato a medio cerrar: ni tachado ni subrayado
+        encima = _rodeadas(grupo, [w for f in filas for w in f["ws"]]) or (vistas and vistas[0][1])
+        return ("rara", encima) if encima else None
+    abajo = next((v for v in vistas if v[0] == "debajo"), None)
+    arriba = next((v for v in vistas if v[0] == "arriba"), None)
+    if abajo and arriba:
+        # Entre dos renglones: es un subrayado del de arriba si está más cerca de
+        # sus letras que de las del siguiente.
+        y = sum(p[1] for t in trs for p in t) / sum(len(t) for t in trs)
+        lejos = y - max(_letras(wr)[1] for wr, _ in abajo[1])
+        falta = min(_letras(wr)[0] for wr, _ in arriba[1]) - y
+        if lejos > 1.3 * falta:
+            return "entre", abajo[1], arriba[1]
+    if abajo:
+        return abajo
+    return arriba
+
+
+# --------------------------------------------------- a qué altura cae algo ----
+
+def _lineas(palabras, canaletas, casillas=()):
+    """Los renglones con sus palabras y partidos en tramos: las opciones de un
+    mismo renglón ("Sí   No   Después") se nombran por separado."""
+    salida = []
+    for ws in _filas(palabras):
+        columnas = {}
+        for w in ws:
+            columnas.setdefault(_columna(w[0], canaletas), []).append(w)
+        # Un título que cruza la canaleta queda entero (igual que en _renglones).
+        if len(columnas) > 1 and any(a[0].x1 > g or b[0].x0 < g for a, b in zip(ws, ws[1:])
+                                     for g in canaletas
+                                     if (a[0].x0 + a[0].x1) / 2 <= g < (b[0].x0 + b[0].x1) / 2):
+            columnas = {0: ws}
+        for _, col in sorted(columnas.items()):
+            alto = max(w[0].height for w in col)
+            tramos, antes = [[col[0]]], col[0]
+            for w in col[1:]:
+                hueco = w[0].x0 - antes[0].x1
+                corta = (hueco > 0.9 * alto
+                         or _CASILLA.match(w[1]) or w[1] in "[("
+                         or (hueco > 0.55 * alto and _ROTULO.match(w[1]))
+                         or any(antes[0].x1 - 2 <= (c.x0 + c.x1) / 2 <= w[0].x0 + 2 and
+                                c.y0 < w[0].y1 and c.y1 > w[0].y0 for c in casillas))
+                if corta and not (w[1] in ")]" and antes[1] in "[("):
+                    tramos.append([])
+                tramos[-1].append(w)
+                antes = w
+            letras = [_letras(w[0]) for w in col]
+            medios = sorted((a + b) / 2.0 for a, b in letras)
+            salida.append({"ws": col, "tramos": tramos, "alto": alto, "medio": medios[len(medios) // 2],
+                           "x0": col[0][0].x0, "x1": max(w[0].x1 for w in col)})
+    return salida
+
+
+def _dice(ws):
+    """El texto de un tramo sin los corchetes de su casilla."""
+    partes = [t for _, t in ws]
+    limpio = [t for t in partes if not _CASILLA.match(t) and t not in "[]()"]
+    return " ".join(limpio or partes)
+
+
+def _ubicar(punto, filas, casillas=(), en_casilla=False):
+    """A qué texto corresponde una marca hecha AL LADO: el renglón de su misma
+    altura y, si tiene varias opciones, la que está pegada. Dice que no sabe
+    cuando queda entre dos. Devuelve {'fila', 'tramo', 'lados', 'renglones'}."""
+    x, y = punto
+    cerca = []
+    for f in filas:
+        lejos = max(f["x0"] - x, x - f["x1"], 0)
+        cerca.append((abs(f["medio"] - y), lejos, f))
+    cerca = [c for c in cerca if c[0] <= 0.75 * c[2]["alto"]]
+    if not cerca:
+        return None
+    d1, lejos, fila = min(cerca, key=lambda c: (c[0] + 0.02 * c[1], c[1]))
+    # Con dos columnas, el renglón que vale es el de la columna de la marca.
+    otros = [c for c in cerca if c[2] is not fila and abs(c[2]["medio"] - fila["medio"]) > 3
+             and c[1] <= lejos + 60]
+    if otros:
+        d2, _l, otra = min(otros, key=lambda c: c[0])
+        if d2 - d1 < 0.3 * abs(otra["medio"] - fila["medio"]):
+            return {"renglones": sorted((fila, otra), key=lambda f: f["medio"])}
+    utiles = [t for t in fila["tramos"] if any(not _CASILLA.match(w[1]) and w[1] not in "[]()" for w in t)] \
+        or fila["tramos"]
+    sale = {"fila": fila, "tramo": utiles[0], "varios": len(utiles) > 1, "renglones": None, "lados": None}
+    if len(utiles) > 1:
+        # Una casilla escrita ("[ ] Sí") es parte de su tramo.
+        encima = [t for t in utiles if t[0][0].x0 - 1 <= x <= t[-1][0].x1 + 1]
+        if encima:
+            sale["tramo"] = encima[0]
+            return sale
+        izq = [t for t in utiles if t[-1][0].x1 < x]
+        der = [t for t in utiles if t[0][0].x0 > x]
+        gi = x - izq[-1][-1][0].x1 if izq else 1e9
+        gd = der[0][0][0].x0 - x if der else 1e9
+        lado = "der" if gd <= 0.5 * gi else "izq" if gi <= 0.35 * gd else None
+        if en_casilla:
+            # Si el renglón arranca con una casilla, cada una es de lo que sigue;
+            # si termina con una, de lo que tiene antes.
+            de_la_fila = [c for c in casillas if c.y0 < fila["medio"] < c.y1]
+            texto0 = min(t[0][0].x0 for t in utiles)
+            texto1 = max(t[-1][0].x1 for t in utiles)
+            antes = any((c.x0 + c.x1) / 2 < texto0 + 2 and texto0 - c.x1 < 40 for c in de_la_fila)
+            despues = any((c.x0 + c.x1) / 2 > texto1 - 2 and c.x0 - texto1 < 40 for c in de_la_fila)
+            if antes != despues and (der if antes else izq):
+                lado = "der" if antes else "izq"
+        if lado is None:
+            sale["lados"] = (izq[-1], der[0])
+        sale["tramo"] = der[0] if lado == "der" or not izq else izq[-1]
+    return sale
+
+
+def _donde(punto, filas, ren, rect, casillas=(), en=False):
+    """La frase que dice a qué altura cae una marca (se pega atrás de qué es)."""
+    u = _ubicar(punto, filas, casillas, en)
+    if u is None:
+        arr, _alt, aba = _vecinos(ren, rect)
+        return _t("sin_altura") % (_esc(_corto(arr, 200)) or _t("nada"), _esc(_corto(aba, 200)) or _t("nada"))
+    if u["renglones"]:
+        return _t("entre_renglones") % tuple(_esc(_corto(_dice(f["ws"]), 200)) for f in u["renglones"])
+    fila = _esc(_corto(_dice(u["fila"]["ws"]), 200))
+    if u["lados"]:
+        dicho = _t("entre_lados") % tuple(_esc(_dice(t)) for t in u["lados"])
+    elif u["varios"]:
+        dicho = _t("junto") % _esc(_corto(_dice(u["tramo"]), 200))
+    else:
+        dicho = ""
+    dicho += _t("altura") % fila
+    lejos = max(u["tramo"][0][0].x0 - punto[0], punto[0] - u["tramo"][-1][0].x1, 0)
+    if lejos > 40:
+        # En una tabla, qué se eligió lo dice el título de la columna.
+        arr = _vecinos(ren, rect)[0]
+        if arr:
+            dicho += _t("encima_columna") % _esc(_corto(arr, 120))
+    return dicho
+
+
+def _casilla_en(punto, rect, casillas):
+    """La casilla en la que está hecha una marca, si es una sola."""
+    for c in casillas:
+        if (c + (-2, -2, 2, 2)).contains(pymupdf.Point(punto)):
+            return c
+    tocadas = [c for c in casillas if _comun(c, rect) > 0.3 * c.width * c.height]
+    return tocadas[0] if len(tocadas) == 1 else None
+
+
+def _punto_de(forma, punto, rect, casillas):
+    """El punto que dice a qué altura quiso marcar: el centro de la casilla si
+    está en una; el de una tilde, un poco arriba del vértice (la cola larga sube
+    hasta el renglón anterior)."""
+    if forma == "tilde":
+        punto = (punto[0], punto[1] - min(5.0, 0.5 * rect.height))
+    c = _casilla_en(punto, rect, casillas)
+    return (((c.x0 + c.x1) / 2.0, (c.y0 + c.y1) / 2.0), True) if c is not None else (punto, False)
+
+
+# --------------------------------------------------- qué trazos van juntos ----
+
+def _agrupar_dibujos(dibujos, palabras=(), filas=(), casillas=()):
+    """Trazos que se tocan (12 pt de margen) son UN dibujo: una cara hecha con
+    siete trazos es una marca, no siete. dibujos: [(marca, rect)].
+
+    No se juntan dos colores distintos (el color suele querer decir algo), dos
+    rayas de renglones distintos, un círculo que encierra texto con otra cosa, ni
+    dos marcas completas (una tilde, una X) de opciones distintas: con las
+    casillas de tres renglones seguidos marcadas salía un solo borrón."""
+    grupos = [{"marcas": [mk], "rect": pymupdf.Rect(r)} for mk, r in dibujos]
+    # Primero las X: sus dos rayas van juntas antes de mirar a los vecinos. De las
+    # que se cortan, la pareja es la que se corta más por el medio.
+    cruces = []
+    for i, gi in enumerate(grupos):
+        ti = _trazos(gi)
+        for j in range(i + 1, len(grupos)):
+            tj = _trazos(grupos[j])
+            if (len(ti) == len(tj) == 1 and _mismo_color(gi, grupos[j])
+                    and gi["rect"].intersects(grupos[j]["rect"])
+                    and 0.5 < _largo(ti[0]) / (_largo(tj[0]) or 1e-9) < 2.0):
+                p = _corte(ti[0], tj[0])
+                if p:
+                    cruces.append((sum(abs(_dist(p, t[0]) / _dist(t[0], t[-1]) - 0.5)
+                                       for t in (ti[0], tj[0])), i, j))
+    usados = set()
+    for _, i, j in sorted(cruces):
+        if not {i, j} & usados:
+            usados |= {i, j}
+            grupos[i]["marcas"] += grupos[j]["marcas"]
+            grupos[i]["rect"] |= grupos[j]["rect"]
+            grupos[j] = None
+    grupos = [g for g in grupos if g]
+    for g in grupos:
+        g["cual"] = _opcion_de(g, palabras, filas, casillas)
+    unidos = True
+    while unidos:
+        unidos = False
+        for i in range(len(grupos)):
+            for j in range(i + 1, len(grupos)):
+                a = grupos[i]["rect"] + (-12, -12, 12, 12)
+                if a.intersects(grupos[j]["rect"]) and _se_juntan(grupos[i], grupos[j]):
+                    grupos[i]["marcas"] += grupos[j]["marcas"]
+                    grupos[i]["rect"] |= grupos[j]["rect"]
+                    grupos[i]["cual"] = grupos[i]["cual"] or grupos[j]["cual"]
+                    del grupos[j]
+                    unidos = True
+                    break
+            if unidos:
+                break
+    return grupos
+
+
+def _opcion_de(g, palabras, filas, casillas):
+    """Si el dibujo ya es una marca completa por sí sola, a qué texto va; None si
+    puede ser un pedazo de algo más grande (la punta de una flecha, una cara)."""
+    circ = _circulo(g, palabras)
+    if circ and circ[0]:
+        return "circulo", id(circ[0][0][0])
+    r = g["rect"]
+    trs = _trazos(g)
+    if circ is None and len(trs) == 1 and _largo(trs[0]) > 1.4 * max(r.width, r.height) \
+            and _dist(trs[0][0], trs[0][-1]) < 0.6 * max(r.width, r.height):
+        # Un círculo sin cerrar: no se afirma que lo sea, pero tampoco es un
+        # pedazo de la marca del renglón vecino.
+        dentro = [w for w in palabras if _comun(w[0], r)
+                  and _adentro(((w[0].x0 + w[0].x1) / 2, sum(_letras(w[0])) / 2), trs[0])]
+        if dentro:
+            return "circulo", id(dentro[0][0])
+    raya = _raya(g, filas) if filas else None
+    if raya and raya[0] != "arriba" and raya[1]:
+        return "raya", id(raya[1][0][0])
+    forma, punto = "cruz", _cruz(g)
+    if punto is None:
+        forma, punto = "tilde", _tilde(g)
+    if punto is None and circ is not None and _casilla_en(((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2), r, casillas):
+        forma, punto = "circulito", ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
+    if punto is None:
+        return None
+    punto, en = _punto_de(forma, punto, r, casillas)
+    u = _ubicar(punto, filas, casillas, en)
+    if u is None:
+        return None
+    if u["renglones"]:
+        return forma, "%.0f" % (punto[1] / 6)       # no se sabe de cuál, pero es una marca
+    return forma, id(u["tramo"][0][0])
+
+
+def _mismo_color(a, b):
+    return tuple(a["marcas"][0]["color"]) == tuple(b["marcas"][0]["color"])
+
+
+def _se_juntan(a, b):
+    if not _mismo_color(a, b):
+        return False
+    ta, tb = _trazos(a), _trazos(b)
+    if ta and tb and all(_plano(t) for t in ta + tb):
+        return abs((a["rect"].y0 + a["rect"].y1) - (b["rect"].y0 + b["rect"].y1)) <= 14   # 7 pt de centro a centro
+    ca, cb = a["cual"], b["cual"]
+    if "circulo" in (ca and ca[0], cb and cb[0]):
+        return False
+    return not (ca and cb and ca != cb)
+
+
+# ---------------------------------------------------------------- flechas ----
+
+def _lejos(punto, wr):
+    """Distancia de un punto a las letras de una palabra (0 si cae encima)."""
+    alta, base = _letras(wr)
+    alta -= 0.25 * (base - alta)
+    return (max(wr.x0 - punto[0], punto[0] - wr.x1, 0) ** 2
+            + max(alta - punto[1], punto[1] - base, 0) ** 2) ** 0.5
+
+
+def _cerca_de(palabras, punto, tope=45.0):
+    """La palabra más cercana a un punto."""
+    mejor = min(palabras, key=lambda p: _lejos(punto, p[0]), default=None)
+    return mejor[1] if mejor and _lejos(punto, mejor[0]) <= tope else ""
+
+
+def _apunta(filas, cola, punta):
+    """A qué apunta una flecha: [(palabra, tramo)], uno solo si está claro. Vale lo
+    que está cerca de la punta y siguiendo su dirección, no lo que quedó atrás."""
+    d = _dist(cola, punta) or 1.0
+    dx, dy = (punta[0] - cola[0]) / d, (punta[1] - cola[1]) / d
+    mejores = []
+    for f in filas:
+        for tramo in f["tramos"]:
+            puntaje, palabra = 1e9, None
+            for wr, t in tramo:
+                lejos = _lejos(punta, wr)
+                if lejos > 45 or _CASILLA.match(t) or t in "[]()":
+                    continue
+                alta, base = _letras(wr)
+                # El punto de la palabra más cercano a la punta, visto desde ella.
+                vx = min(max(punta[0], wr.x0), wr.x1) - punta[0]
+                vy = min(max(punta[1], alta), base) - punta[1]
+                adelante = vx * dx + vy * dy
+                costado = abs(vx * dy - vy * dx)
+                p = lejos + 0.6 * costado + (12 if lejos > 2 and adelante < 0 else 0)
+                if p < puntaje:
+                    puntaje, palabra = p, t
+            if palabra is not None:
+                mejores.append((puntaje, palabra, tramo))
+    mejores.sort(key=lambda m: m[0])
+    if len(mejores) > 1 and mejores[0][0] > 0.5 and mejores[1][0] < 1.5 * mejores[0][0] + 2:
+        return mejores[:2]
+    return mejores[:1]
+
+
+def _flecha(grupo):
     """Un trazo largo con trazos cortos pegados a una punta = flecha.
     Devuelve (de dónde sale, a qué apunta) o None."""
     trs = _trazos(grupo)
@@ -424,46 +1011,20 @@ def _flecha_de_un_trazo(grupo):
     if len(trs) != 1:
         return None
     tr = trs[0]
-    k = max(range(len(tr)), key=lambda i: _dist(tr[0], tr[i]))
+    # La punta: la primera vez que llega al lugar más lejano (los dos ganchos de la
+    # cabeza vuelven a pasar por ahí).
+    tope = max(_dist(tr[0], p) for p in tr)
+    k = next(i for i, p in enumerate(tr) if _dist(tr[0], p) >= tope - 3)
+    while k + 1 < len(tr) and _dist(tr[0], tr[k + 1]) > _dist(tr[0], tr[k]):
+        k += 1
     cuerpo = _dist(tr[0], tr[k])
     cola = _largo(tr[k:])
-    if (cuerpo < 30 or cola < 5 or cola > 0.6 * cuerpo or not _recta(tr[:k + 1])
-            or _dist(tr[k], tr[-1]) > 0.7 * cola):
+    if (cuerpo < 30 or cola < 5 or cola > 1.1 * cuerpo or not _recta(tr[:k + 1])
+            or max(_dist(tr[k], p) for p in tr[k:]) > 0.35 * cuerpo + 4):
+        return None
+    if _dist(tr[k], tr[-1]) > 0.7 * cola:
         return None          # la punta va y vuelve: no es la prolongación de la raya
     return tr[0], tr[k]
-
-
-def _recta(trazo):
-    """Raya recta aunque la mano tiemble: se mide cuánto se aparta de la recta
-    entre sus puntas (sumando el largo, el temblor del mouse la hacía "curva")."""
-    (ax, ay), (bx, by) = trazo[0], trazo[-1]
-    cuerda = _dist(trazo[0], trazo[-1])
-    if cuerda < 6:
-        return False
-    return all(abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / cuerda <= max(3.0, 0.1 * cuerda)
-               for x, y in trazo)
-
-
-def _cruz(grupo, palabras, canaletas):
-    """Dos rayas que se cortan en X: las palabras tachadas."""
-    trs = _trazos(grupo)
-    if len(trs) != 2 or not all(_recta(t) for t in trs):
-        return None
-    (ax, ay), (bx, by) = trs[0][0], trs[0][-1]
-    (cx, cy), (dx, dy) = trs[1][0], trs[1][-1]
-    den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
-    if not den:
-        return None
-    u = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den
-    v = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den
-    if not (0.15 < u < 0.85 and 0.15 < v < 0.85):
-        return None
-    pa = (by - ay) / ((bx - ax) or 1e-9)
-    pc = (dy - cy) / ((dx - cx) or 1e-9)
-    if pa * pc >= 0 or min(abs(pa), abs(pc)) < 0.08:
-        return None
-    r = grupo["rect"]
-    return _debajo(palabras, r, 0.3, canaletas) or None
 
 
 def _zona(rect, hoja):
@@ -500,7 +1061,9 @@ def _vertical(grupo, renglones):
     r = grupo["rect"]
     if len(trs) != 1 or r.height < 20 or r.height < 2.5 * r.width:
         return None
-    al_lado = [x for x in renglones if x[1] > r.y0 and x[0] < r.y1]
+    # Los que abarca de verdad: los recuadros de dos renglones seguidos se pisan,
+    # y con solo tocarlos se citaba también al vecino de arriba y al de abajo.
+    al_lado = [x for x in renglones if r.y0 - 1 <= (x[0] + x[1]) / 2.0 <= r.y1 + 1]
     if not al_lado:
         return ""
     # Solo la columna que tiene pegada: la de la derecha de la raya y, si no hay
@@ -515,61 +1078,9 @@ def _vertical(grupo, renglones):
     return " / ".join(x[2] for x in al_lado)
 
 
-def _tilde(grupo, palabras):
-    """Tilde de "listo" (✓): un trazo chico que baja y vuelve a subir."""
-    trs = _trazos(grupo)
-    r = grupo["rect"]
-    if len(trs) != 1 or max(r.width, r.height) > 45 or max(r.width, r.height) < 6:
-        return None
-    tr = trs[0]
-    k = max(range(len(tr)), key=lambda i: tr[i][1])        # el punto más bajo
-    if not (0.15 * len(tr) <= k <= 0.7 * len(tr)):
-        return None
-    if tr[-1][1] > tr[0][1] - 0.2 * r.height or tr[-1][0] <= tr[k][0]:
-        return None          # tiene que terminar arriba y a la derecha de la V
-    return _cerca_de(palabras, ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2), 80.0, renglon=True)
-
-
-def _raya(grupo, palabras, canaletas=()):
-    """Si el dibujo es una raya casi horizontal sobre palabras, devuelve
-    (palabras, por dónde pasa). Si no, None."""
-    r = grupo["rect"]
-    trs = _trazos(grupo)
-    if not trs or r.width < 2 * r.height or not all(_plano(t) for t in trs):
-        return None
-    pts = [p for t in trs for p in t]
-    if not pts:
-        return None
-    y_media = sum(p[1] for p in pts) / len(pts)
-    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
-    # Cada renglón que la raya toca de costado, con cómo lo toca. Una raya
-    # debajo de un renglón cae casi pegada al de abajo (las cajas de las
-    # palabras se tocan), así que se elige por prioridad: tachado, después
-    # subrayado, después "por arriba". Sin esto, un subrayado se atribuía al
-    # renglón siguiente.
-    rangos = (("medio", 0.3, 0.85, 0), ("debajo", 0.85, 1.45, 1), ("arriba", -0.35, 0.3, 2))
-    mejor = None
-    for ren in _renglones(palabras, canaletas):
-        y0 = ren[0]
-        linea = [(wr, t) for wr, t in palabras if abs(wr.y0 - y0) < 4
-                 and min(wr.x1, x1) - max(wr.x0, x0) > 0.5 * wr.width]
-        if not linea:
-            continue
-        h = max(wr.height for wr, _ in linea) or 1
-        rel = (y_media - min(wr.y0 for wr, _ in linea)) / h
-        for como, desde, hasta, rango in rangos:
-            if desde <= rel <= hasta:
-                if mejor is None or rango < mejor[0]:
-                    mejor = (rango, como, linea)
-                break
-    if mejor is None:
-        return None
-    return _juntar(mejor[2], canaletas), _t(mejor[1])
-
-
 # ------------------------------------------------------------ la lista ----
 
-def armar(marcas, palabras_por_pagina, rect_marca, hojas=None):
+def armar(marcas, palabras_por_pagina, rect_marca, hojas=None, casillas=None):
     """Lista ordenada de entradas de la guía.
 
     marcas: {pagina: [marca]} (formato de anotaciones.guardar)
@@ -577,6 +1088,7 @@ def armar(marcas, palabras_por_pagina, rect_marca, hojas=None):
     rect_marca(marca) -> Rect visible de la marca (el mismo que se guarda)
     hojas: {pagina: Rect visible de la hoja}, para decir en qué zona cae algo
     que no tiene texto cerca.
+    casillas: {pagina: [Rect]} las casillas dibujadas de la hoja (casillas_de).
     Devuelve [{"pagina", "rect", "cab", "det", "ancla_rect" | None}] en orden de lectura.
     """
     entradas = []
@@ -584,14 +1096,16 @@ def armar(marcas, palabras_por_pagina, rect_marca, hojas=None):
         pal = palabras_por_pagina.get(n, [])
         can = _canaletas(pal)
         ren = _renglones(pal, can)
+        cas = list((casillas or {}).get(n, ())) + _casillas_escritas(pal)
+        fil = _lineas(pal, can, cas)
         dibujos = [(mk, rect_marca(mk)) for mk in lista if mk["tipo"] == "lapiz"]
-        for g in _agrupar_dibujos(dibujos):
+        for g in _agrupar_dibujos(dibujos, pal, fil, cas):
             entradas.append({"pagina": n, "rect": g["rect"], "clase": "dibujo", "g": g,
-                             "pal": pal, "ren": ren, "can": can})
+                             "pal": pal, "ren": ren, "can": can, "fil": fil, "cas": cas})
         for mk in lista:
             if mk["tipo"] == "texto" and (mk.get("texto") or "").strip():
                 entradas.append({"pagina": n, "rect": rect_marca(mk), "clase": "nota", "mk": mk,
-                                 "pal": pal, "ren": ren, "can": can})
+                                 "pal": pal, "ren": ren, "can": can, "fil": fil})
             elif mk["tipo"] == "resaltado" and mk.get("rects"):
                 entradas.append({"pagina": n, "rect": rect_marca(mk), "clase": "resaltado",
                                  "mk": mk, "pal": pal, "ren": ren, "can": can})
@@ -607,56 +1121,7 @@ def armar(marcas, palabras_por_pagina, rect_marca, hojas=None):
             g = e["g"]
             k = len(_trazos(g)) or len(g["marcas"])
             cab += _t("dibujo") % (_nombre_color(g["marcas"][0]["color"]), k, "" if k == 1 else "s")
-            det = None
-            cruz = _cruz(g, e["pal"], can)
-            # La flecha de varios trazos va antes que la raya: una horizontal con
-            # la punta fina también es "todo acostado" y pasaba por tachado.
-            flecha = None if cruz else _flecha(g, e["pal"])
-            raya = None if cruz or flecha else _raya(g, e["pal"], can)
-            circ = None if cruz or raya or flecha else _circulo(g, e["pal"], can)
-            if not (cruz or raya or flecha or circ is not None):
-                flecha = _flecha_de_un_trazo(g)
-            vert = None if cruz or raya or circ is not None or flecha else _vertical(g, e["ren"])
-            tilde = None if cruz or raya or circ is not None or flecha or vert else _tilde(g, e["pal"])
-            trs = _trazos(g)
-            if cruz:
-                det = _t("cruz") % _esc(_corto(cruz))
-            elif raya:
-                det = _t("raya") % (raya[1], _esc(raya[0]))
-            elif circ:
-                det = _t("circulo") % _esc(_corto(circ))
-            elif circ == "":
-                det = _t("circulo_vacio") + _t("zona") % _zona(rect, hoja)
-            elif flecha:
-                cola, punta = flecha
-                # Si sale de una nota, se dice de cuál: "sale de cerca de Córdoba"
-                # confundía cuando la flecha arrancaba en la nota "Acá nací".
-                nota = next((mk for mk in lista_notas.get(e["pagina"], [])
-                             if (rect_marca(mk) + (-20, -20, 20, 20)).contains(pymupdf.Point(cola))),
-                            None)
-                e["nota_origen"] = nota
-                desde = (_t("de_la_nota") % _esc(_limpio(nota["texto"]))) if nota else \
-                    _de_donde(cola, e["pal"], hoja)
-                hacia = _cerca_de(e["pal"], punta)
-                det = _t("flecha") % (desde, _esc(hacia) if hacia else
-                                      _t("sin_texto") % _zona(pymupdf.Rect(punta, punta), hoja))
-            elif vert:
-                det = _t("vertical") % _esc(_corto(vert))
-            elif tilde:
-                det = _t("tilde") % _esc(tilde)
-            elif (len(trs) == 1 and _recta(trs[0]) and _dist(trs[0][0], trs[0][-1]) >= 30
-                  and not _plano(trs[0]) and rect.height < 2.5 * rect.width):
-                det = _t("linea") % (_lugar_de(trs[0][0], e["pal"], hoja),
-                                     _lugar_de(trs[0][-1], e["pal"], hoja))
-            else:
-                debajo = _debajo(e["pal"], rect + (0, -3, 0, 3), 0.25, can)
-                if debajo:
-                    det = _t("encima_de") % _esc(_corto(debajo))
-                else:
-                    arr, _alt, aba = _vecinos(e["ren"], rect)
-                    det = _t("en_blanco") % (_esc(arr) or _t("nada"),
-                                             (_t("y_debajo") % _esc(aba)) if aba else "")
-                    det += _t("zona") % _zona(rect, hoja)
+            det = _describir(e, hoja, lista_notas.get(e["pagina"], []), rect_marca)
             for mk in g["marcas"]:
                 if (mk.get("ancla") or {}).get("cita"):
                     det += _t("atado_dibujo") % _esc(_limpio(mk["ancla"]["cita"]))
@@ -676,7 +1141,7 @@ def armar(marcas, palabras_por_pagina, rect_marca, hojas=None):
                 det = _t("nota_atada_det") % (_esc(_limpio(ancla["cita"])), _esc(texto))
             else:
                 cab += _t("nota_suelta")
-                arr, alt, aba = _vecinos(e["ren"], rect)
+                arr, alt, aba = _vecinos_de_nota(e, rect)
                 det = _t("dice") % _esc(texto)
                 tapado = _debajo(e["pal"], rect, 0.5, can)
                 if tapado:
@@ -690,6 +1155,161 @@ def armar(marcas, palabras_por_pagina, rect_marca, hojas=None):
                            if ancla and ancla.get("rects") else None)
     _relacionar(entradas)
     return entradas
+
+
+def _describir(e, hoja, notas, rect_marca):
+    """Qué es un dibujo y sobre qué texto cae. Va de lo que no deja dudas a lo que
+    sí: lo que no tiene una forma clara termina en "dibujado encima de"."""
+    g, pal, can, fil, ren, cas, rect = (e[k] for k in ("g", "pal", "can", "fil", "ren", "cas", "rect"))
+    trs = _trazos(g)
+    if not trs:
+        return _t("suelto") % _donde(((rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2), fil, ren, rect)
+    caja = _caja(trs)
+    centro = ((caja.x0 + caja.x1) / 2.0, (caja.y0 + caja.y1) / 2.0)
+
+    punto = _cruz(g)
+    if punto:
+        return _dice_cruz(punto, caja, pal, can, fil, ren, cas)
+    circ = _circulo(g, pal)
+    if circ and circ[0]:
+        dentro, roza = circ
+        det = _t("circulo") % _esc(_corto(_citar(dentro, can)))
+        if roza:
+            det += _t("roza") % _esc(_corto(_citar(roza, can), 160))
+        return det + _contexto(dentro, fil, ren)
+    # La flecha de varios trazos va antes que la raya: una horizontal con la punta
+    # fina también es "todo acostado" y pasaba por tachado.
+    flecha = _flecha(g)
+    raya = None if flecha else _raya(g, fil)
+    if raya is not None:
+        if _flecha_de_un_trazo(g):          # ¿raya o flecha? no se afirma
+            raya = None if raya[0] == "arriba" else ("rara", raya[1])
+            hacia = _apunta(fil, *_flecha_de_un_trazo(g)) if raya else None
+            if hacia:
+                return _t("encima_de") % _esc(_citar(raya[1])) + _t("quiza_flecha") % \
+                    " / ".join(_esc(_corto(_dice(h[2]), 160)) for h in hacia)
+    if raya:
+        if raya[0] == "entre":
+            return _t("raya_entre") % (_esc(_citar(raya[1])), _esc(_citar(raya[2])))
+        if raya[0] == "duda":
+            return _t("raya_duda") % _esc(_citar(raya[1]))
+        if raya[0] in ("medio", "debajo", "arriba"):
+            return _t("raya") % (_t(raya[0]), _esc(_citar(raya[1]))) + _contexto(raya[1], fil, ren)
+        return _t("encima_de") % _esc(_citar(raya[1]))
+    tilde = None if flecha else _tilde(g)
+    if tilde:
+        p, en = _punto_de("tilde", tilde, caja, cas)
+        return _t("tilde") % ((_t("en_casilla") if en else "") + _donde(p, fil, ren, caja, cas, en))
+    if circ is not None:
+        p, en = _punto_de("circulo", centro, caja, cas)
+        return _t("circulo_casilla" if en else "circulo_vacio") % _donde(p, fil, ren, caja, cas, en) \
+            + _t("zona") % _zona(rect, hoja)
+    flecha = flecha or _flecha_de_un_trazo(g)
+    if flecha:
+        return _dice_flecha(e, flecha, hoja, notas, rect_marca)
+    vert = _vertical(g, ren)
+    if vert:
+        return _t("vertical") % _esc(_corto(vert))
+    encima = _rodeadas(g, pal)
+    if (len(trs) == 1 and _recta(trs[0]) and _dist(trs[0][0], trs[0][-1]) >= 30
+            and not _plano(trs[0]) and rect.height < 2.5 * rect.width):
+        det = _t("linea") % (_lugar_de(trs[0][0], pal, hoja), _lugar_de(trs[0][-1], pal, hoja))
+        return det + (_t("pasa_por") % _esc(_corto(_citar(encima, can))) if encima else "")
+    if encima:
+        return _t("encima_de") % _esc(_corto(_citar(encima, can))) + _contexto(encima, fil, ren)
+    p, en = _punto_de("", centro, caja, cas)
+    alt = _vecinos(ren, caja)[1]
+    if not en and " / " in alt and caja.height > 20:
+        # Algo grande sin forma clara: decir solo el renglón del medio sería elegir.
+        return _t("suelto") % (_t("abarca") % _esc(_corto(alt))) + _t("zona") % _zona(rect, hoja)
+    return _t("suelto") % ((_t("en_casilla") if en else "") + _donde(p, fil, ren, caja, cas, en)) \
+        + _t("zona") % _zona(rect, hoja)
+
+
+def _contexto(ws, filas, ren):
+    """Cuando lo marcado es muy corto ("A)", "Sí"), en qué renglón está y qué hay
+    encima: en una hoja con varias preguntas hay un "A)" y un "Sí" en cada una."""
+    if sum(len(t) for _, t in ws) > 14:
+        return ""
+    f = next((f for f in filas if any(w[0] is ws[0][0] for w in f["ws"])), None)
+    if f is None:
+        return ""
+    # Con varias opciones en el renglón, las que toca (y no el renglón entero).
+    entero = " ".join(_dice(tr) for tr in f["tramos"] if any(w[0] is x[0] for w in ws for x in tr)) \
+        or _dice(f["ws"])
+    det = _t("en_renglon") % _esc(_corto(entero, 200)) if entero != _dice(ws) else ""
+    if len(entero) <= 24:
+        arr = _vecinos(ren, pymupdf.Rect(f["x0"], f["ws"][0][0].y0, f["x1"], f["ws"][0][0].y1))[0]
+        if arr:
+            det += _t("mas_arriba") % _esc(_corto(arr, 160))
+    return det
+
+
+def _dice_cruz(punto, caja, pal, can, fil, ren, cas):
+    """Una X tacha si está hecha sobre el texto y elige si está en una casilla."""
+    c = _casilla_en(punto, caja, cas)
+    if c is not None:
+        return _t("cruz_casilla") % (_t("en_casilla") + _donde(((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2),
+                                                              fil, ren, caja, cas, True))
+    debajo = [(wr, t) for wr, t in pal if _comun(wr, caja) > 0.3 * wr.width * wr.height
+              and caja.x0 - 2 <= (wr.x0 + wr.x1) / 2 <= caja.x1 + 2
+              and caja.y0 <= sum(_letras(wr)) / 2 <= caja.y1]
+    # La X tiene que cortarse sobre lo escrito y no en el margen.
+    if not debajo or not (min(w[0].x0 for w in debajo) - 1 <= punto[0] <= max(w[0].x1 for w in debajo) + 1):
+        return _t("cruz_lado") % _donde(punto, fil, ren, caja)
+    if sum(len(t) for _, t in debajo) < 4:
+        return _t("cruz_corta") % (_esc(_citar(debajo, can)), _donde(punto, fil, ren, caja))
+    return _t("cruz") % _esc(_corto(_citar(debajo, can))) + _contexto(debajo, fil, ren)
+
+
+def _dice_flecha(e, flecha, hoja, notas, rect_marca):
+    cola, punta = flecha
+    # Si sale de una nota, se dice de cuál: "sale de cerca de Córdoba"
+    # confundía cuando la flecha arrancaba en la nota "Acá nací".
+    nota = next((mk for mk in notas
+                 if (rect_marca(mk) + (-20, -20, 20, 20)).contains(pymupdf.Point(cola))), None)
+    e["nota_origen"] = nota
+    desde = (_t("de_la_nota") % _esc(_limpio(nota["texto"]))) if nota else _de_donde(cola, e["pal"], hoja)
+    hacia = _apunta(e["fil"], cola, punta)
+    if not hacia:
+        return _t("flecha") % (desde, _t("sin_texto") % _zona(pymupdf.Rect(punta, punta), hoja))
+    if len(hacia) > 1:
+        return _t("apunta_duda") % ((desde,) + tuple(_esc(_corto(_dice(h[2]), 200)) for h in hacia))
+    _p, palabra, tramo = hacia[0]
+    det = _t("flecha") % (desde, _esc(palabra))
+    entero = _dice(tramo)
+    return det + (_t("en_renglon") % _esc(_corto(entero, 200)) if entero != palabra else "")
+
+
+def _solo_encima(texto, e, rect):
+    """De un renglón con varias opciones, las que la nota tiene justo encima (o
+    debajo): decir el renglón entero no aclaraba de cuál hablaba."""
+    f = next((f for f in e["fil"] if len(f["tramos"]) > 1
+              and " ".join(t for _, t in f["ws"]) == texto), None)
+    suyos = [tr for tr in f["tramos"] if tr[0][0].x0 < rect.x1 and tr[-1][0].x1 > rect.x0] if f else []
+    return " ".join(_dice(tr) for tr in suyos) or texto
+
+
+def _vecinos_de_nota(e, rect):
+    arr, alt, aba = _altura_de_nota(e, rect)
+    return _solo_encima(arr, e, rect), alt, _solo_encima(aba, e, rect)
+
+
+def _altura_de_nota(e, rect):
+    """Como _vecinos, pero para una nota de un renglón "a su misma altura" es el
+    texto que tiene al lado y no también los que apenas roza."""
+    arr, alt, aba = _vecinos(e["ren"], rect)
+    if rect.height < 40 and alt:
+        u = _ubicar((rect.x0, (rect.y0 + rect.y1) / 2.0), e["fil"])
+        if u and not u["renglones"]:
+            fila = u["fila"]
+            y0, y1 = fila["ws"][0][0].y0, fila["ws"][0][0].y1
+            suyos = [r for r in e["ren"] if r[3] < max(rect.x1, fila["x1"]) and r[4] > min(rect.x0, fila["x0"])]
+            antes = [r for r in suyos if (r[0] + r[1]) / 2 < y0 + 1]
+            luego = [r for r in suyos if (r[0] + r[1]) / 2 > y1 - 1]
+            return (antes[-1][2] if antes else "", " ".join(t for _, t in fila["ws"]),
+                    luego[0][2] if luego else "")
+    return arr, alt, aba
 
 
 def _marcas_de(e):
@@ -721,10 +1341,13 @@ def _relacionar(entradas):
                 or e["mk"].get("ref"):
             continue
         cerca = e["rect"] + (-14, -14, 14, 14)
-        j = next((k for k, o in enumerate(entradas, 1) if o["clase"] != "nota"
-                  and o["pagina"] == e["pagina"] and cerca.intersects(o["rect"])), None)
-        if j:
-            e["det"] += _t("al_lado") % j
+        medio = (e["rect"].y0 + e["rect"].y1) / 2.0
+        juntas = sorted((abs((o["rect"].y0 + o["rect"].y1) / 2.0 - medio), k)
+                        for k, o in enumerate(entradas, 1) if o["clase"] != "nota"
+                        and o["pagina"] == e["pagina"] and cerca.intersects(o["rect"]))
+        # Entre dos marcas igual de cerca no se elige: se diría la que no es.
+        if juntas and (len(juntas) == 1 or juntas[1][0] - juntas[0][0] > 6):
+            e["det"] += _t("al_lado") % juntas[0][1]
 
 
 # ------------------------------------------------- escribir en el PDF ----

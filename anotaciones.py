@@ -564,7 +564,9 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
                         if 0 <= n < doc.page_count and marcas[n]}
             entradas = guia.armar(
                 {n: l for n, l in marcas.items() if n in palabras}, palabras,
-                rect_marca, {n: pymupdf.Rect(doc[n].rect) for n in palabras})
+                rect_marca, {n: pymupdf.Rect(doc[n].rect) for n in palabras},
+                {n: guia.casillas_de(doc[n]) for n in palabras
+                 if any(mk["tipo"] == "lapiz" for mk in marcas[n])})
         except Exception as e:
             fallos.append("hoja-guia: %s" % e)
         for numero, lista in sorted(marcas.items()):
