@@ -893,6 +893,17 @@ def probar_fieles(app, tmp):
     import errores
     check("Versión " + errores.VERSION in ayuda.como_texto("es") and errores.AVISOS in ayuda.como_texto("es"),
           "la ayuda dice la version y donde avisar un error")
+    leeme = os.path.join(AQUI, "README.md")
+    if os.path.exists(leeme):           # en la carpeta instalada no viaja
+        with open(leeme, encoding="utf-8") as f:
+            es, en = f.read().split("## 🇺🇸 English")
+        for que, parte, dice in (("espanol", es, ("Windows de 64 bits", "No usa internet: nada sale de tu PC")),
+                                 ("ingles", en, ("64-bit Windows", "nothing leaves your PC"))):
+            arriba = parte.split("<img")[1]         # entre el cartel y la primera captura
+            check(all(x in arriba for x in dice), "el README en %s dice arriba para que PC es y que no usa "
+                  "internet" % que)
+        check([es.count(x) for x in ("\n### ", "\n| ", "\n- **")] == [
+            en.count(x) for x in ("\n### ", "\n| ", "\n- **")], "y en ingles tiene las mismas partes")
 
 
 def _reventar(*_a):
