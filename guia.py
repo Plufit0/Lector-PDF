@@ -100,6 +100,7 @@ TEXTOS = {
     # Dónde cae una marca que no está encima de un texto (una tilde, una X en una
     # casilla). Se pega atrás de la frase que dice qué es.
     "en_casilla": {"es": " hecha en una casilla", "en": " made in a checkbox"},
+    "sobre_casilla": {"es": ", hecho sobre una casilla", "en": ", made over a checkbox"},
     "junto": {"es": ' junto a <b>"%s"</b>', "en": ' next to <b>"%s"</b>'},
     "altura": {"es": '; a su misma altura: <b>"%s"</b>', "en": '; at its same height: <b>"%s"</b>'},
     "entre_lados": {"es": ', entre "%s" (a su izquierda) y "%s" (a su derecha): no está claro a cuál '
@@ -689,6 +690,15 @@ def _raya(grupo, filas):
         if lejos > 1.3 * falta:
             return "entre", abajo[1], arriba[1]
     if abajo:
+        # Justo sobre la línea donde se apoyan las letras cae tanto un tachado
+        # bajo como un subrayado pegado: si en promedio va por encima, no se afirma.
+        alturas = [(y - _letras(wr)[1]) / (_letras(wr)[1] - wr.y0) for wr, _ in abajo[1]
+                   for k in (0.15, 0.4, 0.6, 0.85)
+                   for y in _pasadas(trs, max(wr.x0, caja.x0)
+                                     + (min(wr.x1, caja.x1) - max(wr.x0, caja.x0)) * k)
+                   if abs(y - _letras(wr)[1]) < wr.height]
+        if alturas and sum(alturas) < 0:
+            return "duda", abajo[1]
         return abajo
     return arriba
 
@@ -769,7 +779,10 @@ def _ubicar(punto, filas, casillas=(), en_casilla=False):
         der = [t for t in utiles if t[0][0].x0 > x]
         gi = x - izq[-1][-1][0].x1 if izq else 1e9
         gd = der[0][0][0].x0 - x if der else 1e9
-        lado = "der" if gd <= 0.5 * gi else "izq" if gi <= 0.35 * gd else None
+        # Entre dos opciones pegadas, la marca toca a la de la izquierda aunque sea
+        # de la otra (la gente marca adelante): ahí no se elige.
+        lado = ("der" if gd <= 0.5 * gi else
+                "izq" if gi <= 0.35 * gd and gd > 2 * fila["alto"] else None)
         if en_casilla:
             # Si el renglón arranca con una casilla, cada una es de lo que sigue;
             # si termina con una, de lo que tiene antes.
@@ -874,13 +887,23 @@ def _agrupar_dibujos(dibujos, palabras=(), filas=(), casillas=()):
                 if a.intersects(grupos[j]["rect"]) and _se_juntan(grupos[i], grupos[j]):
                     grupos[i]["marcas"] += grupos[j]["marcas"]
                     grupos[i]["rect"] |= grupos[j]["rect"]
-                    grupos[i]["cual"] = grupos[i]["cual"] or grupos[j]["cual"]
+                    ci, cj = grupos[i]["cual"], grupos[j]["cual"]
+                    if ci and cj and ci[0] == cj[0] == "raya":
+                        ci = "raya", (ci[1][0], ci[1][1] | cj[1][1])
+                    grupos[i]["cual"] = ci or cj
                     del grupos[j]
                     unidos = True
                     break
             if unidos:
                 break
     return grupos
+
+
+def _abierto(tr, r):
+    """True si el trazo rodea algo sin llegar a cerrarse."""
+    lado, hueco = max(r.width, r.height), _dist(tr[0], tr[-1])
+    return (_largo(tr) > 1.4 * lado and hueco < 0.6 * lado) or (
+        _largo(tr) > 1.8 * lado and hueco < 0.85 * lado and _superficie(tr) > 0.55 * r.width * r.height)
 
 
 def _opcion_de(g, palabras, filas, casillas):
@@ -891,18 +914,22 @@ def _opcion_de(g, palabras, filas, casillas):
         return "circulo", id(circ[0][0][0])
     r = g["rect"]
     trs = _trazos(g)
-    if circ is None and len(trs) == 1 and _largo(trs[0]) > 1.4 * max(r.width, r.height) \
-            and _dist(trs[0][0], trs[0][-1]) < 0.6 * max(r.width, r.height):
+    if circ is None and len(trs) == 1 and _abierto(trs[0], r):
         # Un círculo sin cerrar: no se afirma que lo sea, pero tampoco es un
-        # pedazo de la marca del renglón vecino.
+        # pedazo de la marca del renglón vecino. Vale igual alrededor de una casilla.
         dentro = [w for w in palabras if _comun(w[0], r)
                   and _adentro(((w[0].x0 + w[0].x1) / 2, sum(_letras(w[0])) / 2), trs[0])]
+        dentro += [(c, "") for c in casillas if _comun(c, r)
+                   and _adentro(((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2), trs[0])]
         if dentro:
             return "circulo", id(dentro[0][0])
     raya = _raya(g, filas) if filas else None
     if raya and raya[0] != "arriba" and raya[1]:
-        # Por renglón: dos rayas sobre la misma frase son un solo tachado.
-        return "raya", next(i for i, f in enumerate(filas) if any(w[0] is raya[1][0][0] for w in f["ws"]))
+        # Por renglón: dos rayas sobre la misma frase son un solo tachado. De las
+        # opciones de un renglón, cuáles: tachar la A y la B son dos tachados.
+        i = next(i for i, f in enumerate(filas) if any(w[0] is raya[1][0][0] for w in f["ws"]))
+        return "raya", (i, frozenset(k for k, tr in enumerate(filas[i]["tramos"])
+                                     if any(w[0] is x[0] for w in raya[1] for x in tr)))
     forma, punto = "cruz", _cruz(g)
     if punto is None:
         forma, punto = "tilde", _tilde(g)
@@ -923,11 +950,25 @@ def _mismo_color(a, b):
     return tuple(a["marcas"][0]["color"]) == tuple(b["marcas"][0]["color"])
 
 
+def _misma_marca(a, b):
+    """Dos dibujos que ya son una marca completa: ¿son la misma, repasada?"""
+    (fa, ca), (fb, cb) = a["cual"], b["cual"]
+    if fa != fb:
+        return False
+    if fa == "raya":
+        return ca[0] == cb[0] and bool(ca[1] & cb[1])
+    if fa in ("cruz", "tilde"):
+        # Dos X al lado de la misma opción son dos marcas; una encima de la otra, una.
+        ra, rb = a["rect"], b["rect"]
+        return ca == cb and _comun(ra, rb) > 0.4 * min(ra.width * ra.height, rb.width * rb.height)
+    return ca == cb
+
+
 def _se_juntan(a, b):
     if not _mismo_color(a, b):
         return False
     ta, tb = _trazos(a), _trazos(b)
-    if a["cual"] and b["cual"] and a["cual"] != b["cual"]:
+    if a["cual"] and b["cual"] and not _misma_marca(a, b):
         return False
     if ta and tb and all(_plano(t) for t in ta + tb):
         return abs((a["rect"].y0 + a["rect"].y1) - (b["rect"].y0 + b["rect"].y1)) <= 14   # 7 pt de centro a centro
@@ -1228,7 +1269,7 @@ def _describir(e, hoja, notas, rect_marca):
     if not en and " / " in alt and caja.height > 20:
         # Algo grande sin forma clara: decir solo el renglón del medio sería elegir.
         return _t("suelto") % (_t("abarca") % _esc(_corto(alt))) + _t("zona") % _zona(rect, hoja)
-    return _t("suelto") % ((_t("en_casilla") if en else "") + _donde(p, fil, ren, caja, cas, en)) \
+    return _t("suelto") % ((_t("sobre_casilla") if en else "") + _donde(p, fil, ren, caja, cas, en)) \
         + _t("zona") % _zona(rect, hoja)
 
 

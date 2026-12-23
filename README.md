@@ -10,6 +10,8 @@
   <img src="docs/banner.png" alt="Lector PDF" width="820">
 </p>
 
+> 💻 Para **Windows de 64 bits** (10 u 11). **No usa internet: nada sale de tu PC.**
+
 **Lector PDF** abre cualquier PDF, te deja marcarlo encima con dibujos y notas, y
 lo guarda de forma que un agente conversacional (un asistente de IA) entienda
 exactamente qué marcaste y sobre qué parte del texto.
@@ -23,8 +25,6 @@ y listo: no hace falta copiar ningún mensaje aparte.
 > copia nueva (`documento-devolucion.pdf`), así que podés marcar sin miedo.
 
 <p align="center"><img src="docs/captura-es.png" alt="Lector PDF en español" width="900"></p>
-
-> 💻 Para **Windows de 64 bits** (10 u 11). **No usa internet: nada sale de tu PC.**
 
 ### Qué se puede hacer
 
@@ -167,6 +167,8 @@ Nada se escribe junto al programa: el registro de errores, el idioma elegido, la
   <img src="docs/banner-en.png" alt="Lector PDF" width="820">
 </p>
 
+> 💻 For **64-bit Windows** (10 or 11). **It does not use the internet: nothing leaves your PC.**
+
 **Lector PDF** opens any PDF, lets you mark it up with drawings and notes, and
 saves it so that a conversational agent (an AI assistant) understands exactly
 what you marked and on which part of the text.
@@ -176,8 +178,6 @@ tells the AI what the file is and describes each mark (what it is and which text
 it falls on), and every mark carries its number next to it. Upload it to any AI
 chat and that's it: no separate message to copy.
 
-> 💻 For **64-bit Windows** (10 or 11). **It does not use the internet: nothing leaves your PC.**
->
 > 🔒 **Your original PDF is never modified.** Marks are always saved to a new
 > copy (`document-feedback.pdf`), so you can mark it up without worry.
 
@@ -268,7 +268,7 @@ Optional, for an agent that can run commands on your PC (with the source code
 and Python):
 
 ```
-python leer_devolucion.py "file-devolucion.pdf"
+python leer_devolucion.py "file-feedback.pdf"
 ```
 
 It returns the clean original text, each mark with its name and the sentence it
@@ -304,7 +304,7 @@ the guide page and the numbers, and rebuilds them when saving.
 | `memoria.py` | last page of each PDF and draft of the unsaved marks |
 | `errores.py` | session error log |
 | `mano.cur` | the hand cursor for dragging the sheet |
-| `autotest.py` | automated tests: `python autotest.py` |
+| `autotest.py` | automated tests: `python autotest.py` (on Linux: `xvfb-run python3 autotest.py`) |
 | `prueba_marcas.py` | random marks on sheets with options: measures whether the guide page names the right one |
 | `requisitos.txt` + `requisitos-exe.txt` | the versions it runs on and those used to build the `.exe` |
 | `instalar.ps1` | copies the program to Program Files (from source) |

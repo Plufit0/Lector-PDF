@@ -174,9 +174,10 @@ TEXTOS = {
               "o “Abrir archivo…” para abrir uno de cualquier lado.",
         "en": "There are no PDFs in this folder.\n\nUse “Change folder…” to go to where yours are,\n"
               "or “Open file…” to open one from anywhere."},
-    "bib_sin_coincidencias": {"es": "Ningún PDF coincide con el filtro.",
-                              "en": "No PDF matches the filter."},
+    "bib_sin_coincidencias": {"es": "Ningún PDF coincide con el filtro.\n\nTocá “Quitar el filtro” para verlos todos.",
+                              "en": "No PDF matches the filter.\n\nPress “Clear the filter” to see them all."},
     "bib_abrir": {"es": "Abrir", "en": "Open"},
+    "bib_quitar_filtro": {"es": "Quitar el filtro", "en": "Clear the filter"},
 
     # ------------------------------------------------------- visor: barra ----
     "v_carpeta": {"es": "Carpeta", "en": "Folder"},
@@ -438,6 +439,8 @@ TEXTOS = {
         "en": "Another program changed “%s” since you opened or saved it.\n"
               "If you save over it, what it added may be lost.\n\n"
               "Save with a different name?\n\nYes: you choose another name.   No: saves over it anyway."},
+    "fallo_marcas": {"es": "No se pudieron escribir %d marca(s): %s",
+                     "en": "%d mark(s) could not be written: %s"},
     "fallo_guia": {"es": "hoja-guía: %s", "en": "guide page: %s"},
     "fallo_que": {"es": "página %d, %s", "en": "page %d, %s"},
     "fallo_sin_hoja": {"es": "página %d, %s: el PDF ya no tiene esa hoja",
@@ -454,6 +457,7 @@ TEXTOS = {
     "reg_avisar": {"es": "Se avisan en: %s", "en": "Report them at: %s"},
     "reg_resumen": {"es": "RESUMEN (para leer de un vistazo)", "en": "SUMMARY"},
     "reg_detalle": {"es": "DETALLE COMPLETO", "en": "FULL DETAILS"},
+    "reg_no_escrito": {"es": "(no se pudo escribir el registro)", "en": "(the log could not be written)"},
     "reg_sin_detalle": {"es": "(sin detalle técnico)", "en": "(no technical details)"},
     "err_guardado_incompleto": {"es": "Guardado incompleto en %s", "en": "Incomplete save to %s"},
     "err_no_guardar": {"es": "No se pudo guardar en %s", "en": "Could not save to %s"},

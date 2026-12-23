@@ -150,7 +150,7 @@ class MarcasNoGuardadas(Exception):
     def __init__(self, fallos, ruta):
         self.fallos = fallos
         self.ruta = ruta
-        super().__init__("No se pudieron escribir %d marca(s): %s"
+        super().__init__(idiomas.t("fallo_marcas")
                          % (len(fallos), "; ".join(fallos[:4])))
 
 

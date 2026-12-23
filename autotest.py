@@ -529,6 +529,29 @@ def probar_marcas():
         d = guia(recta(80, y - 10, 90, y), recta(90, y - 10, 80, y))
         check(len(d) == 1 and "cruz" in d[0] and "cartas" in d[0], "una X en una casilla nombra su opcion",
               str(d)[:200])
+    d = guia(recta(100, 225.4, 230, 225.4))
+    check("no es seguro" in d[0] and "tablero" in d[0],
+          "una raya justo sobre la linea de base: dice que no sabe si tacha o subraya", d[0][:200])
+    d = guia(ovalo(76, 187, 95, 205, 0.8), recta(100, 228, 230, 228))
+    check(len(d) == 2 and "mesa" in d[0] and "subrayado" in d[1] and "tablero" in d[1],
+          "un circulo a medio cerrar en una casilla no se mezcla con la marca de abajo", str(d)[:300])
+    # Opciones en un mismo renglon, con las marcas casi tocandose.
+    x = 100
+    for texto in ("A) Traer", "B) Dejar", "C) Ir"):
+        p.insert_text((x, 600), texto, fontsize=11)
+        x += pymupdf.get_text_length(texto, "helv", 11) + 19
+    palabras = G.palabras_de(p)
+    fin = [max(w[0].x1 for w in palabras if w[1] == t) for t in ("Traer", "Dejar", "Ir")]
+    d = guia(recta(98, 596, fin[0] + 4, 596), recta(fin[0] + 15, 596, fin[1] + 4, 596))
+    check(len(d) == 2 and any("Traer" in x and "Dejar" not in x for x in d)
+          and any("Dejar" in x and "Traer" not in x for x in d),
+          "tachar dos opciones seguidas de un renglon son dos tachados", str(d)[:300])
+    d = guia(recta(98, 596, fin[0], 596), recta(99, 597, fin[0], 595))
+    check(len(d) == 1 and "tachado" in d[0], "y repasar el mismo sigue siendo uno", str(d)[:200])
+    x = fin[1] + 3
+    d = guia([(x - 3, 596), (x, 601), (x + 9, 587)])
+    check("no está claro" in d[0] and "Dejar" in d[0] and "Ir" in d[0],
+          "una tilde entre dos opciones pegadas no elige una", d[0][:250])
     doc.close()
 
 
@@ -608,12 +631,13 @@ def probar_fieles(app, tmp):
     check(v.seleccion == [len(v.marcas[0]) - 1] and (m["x"], m["y"]) == (x0, y0), "un temblor de un pixel no mueve la marca",
           str((v.seleccion, m["x"] - x0, m["y"] - y0)))
     foto = v.canvas.find_withtag("seleccion")
-    check(any(v.canvas.type(i) == "image" for i in foto)
+    check(any(v.canvas.type(i) == "rectangle" and v.canvas.itemcget(i, "dash") for i in foto)
+          and not any(v.canvas.type(i) == "image" for i in foto)
           and not any(v.canvas.type(i) == "rectangle" and v.canvas.itemcget(i, "fill")
                   and v.canvas.coords(i)[0] < v.canvas.canvasx(e.x) < v.canvas.coords(i)[2]
                   and v.canvas.coords(i)[1] < v.canvas.canvasy(e.y) < v.canvas.coords(i)[3]
                   for i in foto),
-          "lo elegido se tine sin tapar el texto de abajo")
+          "lo elegido lleva solo el recuadro punteado, sin un bloque de color encima")
     v._click(e)
     v._arrastre(Evento(e.x + 5, e.y))
     v._arrastre(Evento(e.x + 20, e.y))
@@ -821,9 +845,36 @@ def probar_fieles(app, tmp):
         recorrer(app.biblioteca)
         check(any("Open file" in x and "no PDFs" in x for x in vistos),
               "una carpeta vacia dice que hacer", str([x for x in vistos if "PDF" in x]))
+        b, elegidas = app.biblioteca, []
+        b.elegir_carpeta = lambda: elegidas.append(1)
+        b._boton_principal()
+        check(b.principal.cget("text") == "Change folder…" and (b.principal.invoke(), elegidas)[1] == [1],
+              "con la carpeta vacia, el boton azul lleva a cambiarla", b.principal.cget("text"))
+        del b.elegir_carpeta
+        b.carpeta = carpeta
+        b.refrescar()
+        esperar(app, 0.3)
+        b.filtro.set("nada se llama asi")
+        recorrer(b)
+        check(b.principal.cget("text") == "Clear the filter" and "Clear the filter" in b.vacio.cget("text"),
+              "con el filtro sin resultados, ofrece quitarlo", b.principal.cget("text"))
+        b.principal.invoke()
+        check(b.archivos and b.principal.cget("text") == "Open", "y al quitarlo vuelve a decir Abrir",
+              b.principal.cget("text"))
+        fechas = [b.tabla.item(i, "values")[1] for i in b.tabla.get_children()]
+        check(fechas and all(re.match(r"\d{4}-\d\d-\d\d ", x) for x in fechas),
+              "la fecha en ingles no lleva el dia primero", str(fechas[:1]))
         app.abrir_pdf(ruta)
         esperar(app, 0.3)
         recorrer(app.visor)
+        # El guardado incompleto: marcas de una hoja que ya no esta.
+        try:
+            A.guardar(ruta, os.path.join(carpeta, "corta.pdf"), {9: [
+                {"tipo": "texto", "x": 9.0, "y": 9.0, "color": (1, 0, 0), "texto": "x"}]})
+        except A.MarcasNoGuardadas as err:
+            vistos += [str(err), lector.t("dlg_incompleto_titulo"), lector.t("dlg_incompleto_cuerpo")] + err.fallos
+        check("page 10, note-p10-1: the PDF no longer has that page" in vistos,
+              "el aviso de guardado incompleto sale en ingles", str(vistos[-1:]))
         app.visor._agregar({"tipo": "lapiz", "color": (1, 0, 0), "grosor": 2.0,
                             "trazos": [[(50, 50), (80, 80)]]})
         vistos.append(A.nombre_por_defecto("lapiz", 0, 1))
@@ -2085,6 +2136,19 @@ def probar_principal(app, tmp, origen):
             cortados.append(w.cget("text")[:40])
     check(not cortados, "ningun texto de la ayuda se corta, con cualquier escala de Windows",
           " | ".join(cortados))
+    # En una notebook al 150% los pasos no entran: hay que poder bajar.
+    ventana.pestanas.select(0)
+    ventana.geometry("%dx%d" % ventana.minsize())
+    esperar(app, 0.4)
+    lienzo = ventana.nametowidget(ventana.pestanas.select()).lienzo
+    ultimo = lienzo.winfo_children()[0].winfo_children()[-1]
+    check(lienzo.yview()[1] < 1.0, "con la ventana chica los pasos no entran enteros", str(lienzo.yview()))
+    for _ in range(40):
+        ventana.event_generate("<MouseWheel>", delta=-120)
+    app.update()
+    abajo = ultimo.winfo_rooty() + ultimo.winfo_height()
+    check(lienzo.yview()[1] == 1.0 and abajo <= lienzo.winfo_rooty() + lienzo.winfo_height() + 1,
+          "y la rueda llega hasta el ultimo", str(lienzo.yview()))
     ventana.destroy()
     texto_ayuda = ayuda.como_texto("es")
     check("escritorio" not in texto_ayuda.lower() and "descargas" not in texto_ayuda.lower(),

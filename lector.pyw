@@ -528,8 +528,11 @@ class Biblioteca(ttk.Frame):
 
         self.estado = ttk.Label(pie, text="", foreground=estilo.GRIS)
         self.estado.pack(side="left")
-        Boton(pie, t("bib_abrir"), self.abrir_seleccion, clase="primario",
-              font=("Segoe UI", 9, "bold"), padx=px(22)).pack(side="right")
+        # El boton azul siempre sirve: con la lista vacia no hay nada que abrir y
+        # pasa a hacer lo que falta (ver _boton_principal).
+        self.principal = Boton(pie, t("bib_abrir"), self.abrir_seleccion, clase="primario",
+                               font=("Segoe UI", 9, "bold"), padx=px(22))
+        self.principal.pack(side="right")
         # El filtro se engancha al final, cuando la tabla ya existe.
         self.filtro.trace_add("write", lambda *_: self._poblar())
 
@@ -639,6 +642,7 @@ class Biblioteca(ttk.Frame):
                                                   lado=20), values=(nombre, fecha, tamano_legible(size)))
             self.archivos.append(ruta)
 
+        self._boton_principal()
         if self.archivos:
             self.vacio.place_forget()
             # Al volver de un PDF, queda elegido el que se estaba mirando.
@@ -662,6 +666,21 @@ class Biblioteca(ttk.Frame):
             self.estado.config(text="")
             self.vacio.config(text=aviso)
             self.vacio.place(relx=0.5, rely=0.4, anchor="center")
+
+    def _boton_principal(self):
+        """Abrir, o lo que haya que tocar cuando la lista esta vacia: antes el
+        boton decia "Abrir" y no hacia nada."""
+        if self.archivos:
+            texto, accion = "bib_abrir", self.abrir_seleccion
+        elif self._entradas:
+            texto, accion = "bib_quitar_filtro", self.quitar_filtro
+        else:
+            texto, accion = "bib_otra_carpeta", self.elegir_carpeta
+        self.principal.config(text=t(texto), command=accion)
+
+    def quitar_filtro(self):
+        self.filtro.set("")
+        self.tabla.focus_set()
 
     def abrir_seleccion(self):
         ruta = self._ruta_elegida()
@@ -2064,18 +2083,8 @@ class Visor(ttk.Frame):
                 continue
             marca = lista[i]
             x0, y0, x1, y1 = self._caja_en_pantalla(marca, i)
-            # Un halo azul DETRAS de la marca: hace que lo elegido salte a la
-            # vista sin ensuciarlo (antes iba encima y tramaba el texto de la
-            # nota). Queda arriba de la hoja y abajo de todas las marcas.
-            # Un resaltado no lleva halo: esta pintado en la hoja y lo taparia.
-            if marca["tipo"] != "resaltado":
-                # Tine la hoja en vez de taparla: el bloque liso escondia el texto
-                # que se habia marcado.
-                ancho, alto = self._hoja.tam
-                caja = (max(0, int(x0 - 7 - self.ox)), max(0, int(y0 - 7 - self.oy)),
-                        min(ancho, int(x1 + 7 - self.ox)), min(alto, int(y1 + 7 - self.oy)))
-                if caja[2] > caja[0] and caja[3] > caja[1]:
-                    self._tenir(caja, "seleccion")
+            # Solo el recuadro, sin fondo de color: un bloque celeste caia
+            # justo sobre el texto que se habia marcado y molestaba para leerlo.
             self.canvas.create_rectangle(x0 - 4, y0 - 4, x1 + 4, y1 + 4,
                                          outline="#1971C2", width=2, dash=(4, 3),
                                          tags="seleccion")
@@ -4738,15 +4747,14 @@ def _morir_avisando(err):
     try:
         os.makedirs(os.path.dirname(archivo), exist_ok=True)
         with open(archivo, "w", encoding="utf-8") as f:
-            f.write("ERRORES DE LA ULTIMA SESION DEL LECTOR PDF\n")
-            f.write("=" * 66 + "\n")
-            f.write("Python   : %s\n" % sys.executable)
-            f.write("Total    : 1 error(es)\n\nRESUMEN\n")
-            f.write("-" * 66 + "\n 1. El programa no pudo ni arrancar\n\n")
-            f.write("DETALLE COMPLETO\n" + "=" * 66 + "\n")
+            f.write(t("reg_titulo") + "\n" + "=" * 66 + "\n")
+            f.write("Python: %s\n%s\n\n" % (sys.executable, t("reg_total") % 1))
+            f.write(t("reg_resumen") + "\n" + "-" * 66 + "\n")
+            f.write(" 1. %s\n\n" % t("app_no_arranco_titulo"))
+            f.write(t("reg_detalle") + "\n" + "=" * 66 + "\n")
             f.write(detalle)
     except Exception:
-        archivo = "(no se pudo escribir el registro)"
+        archivo = t("reg_no_escrito")
     try:
         raiz = tk.Tk()
         raiz.withdraw()
