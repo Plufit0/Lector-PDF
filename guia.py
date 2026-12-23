@@ -901,7 +901,8 @@ def _opcion_de(g, palabras, filas, casillas):
             return "circulo", id(dentro[0][0])
     raya = _raya(g, filas) if filas else None
     if raya and raya[0] != "arriba" and raya[1]:
-        return "raya", id(raya[1][0][0])
+        # Por renglón: dos rayas sobre la misma frase son un solo tachado.
+        return "raya", next(i for i, f in enumerate(filas) if any(w[0] is raya[1][0][0] for w in f["ws"]))
     forma, punto = "cruz", _cruz(g)
     if punto is None:
         forma, punto = "tilde", _tilde(g)
@@ -926,12 +927,11 @@ def _se_juntan(a, b):
     if not _mismo_color(a, b):
         return False
     ta, tb = _trazos(a), _trazos(b)
+    if a["cual"] and b["cual"] and a["cual"] != b["cual"]:
+        return False
     if ta and tb and all(_plano(t) for t in ta + tb):
         return abs((a["rect"].y0 + a["rect"].y1) - (b["rect"].y0 + b["rect"].y1)) <= 14   # 7 pt de centro a centro
-    ca, cb = a["cual"], b["cual"]
-    if "circulo" in (ca and ca[0], cb and cb[0]):
-        return False
-    return not (ca and cb and ca != cb)
+    return "circulo" not in [c[0] for c in (a["cual"], b["cual"]) if c]
 
 
 # ---------------------------------------------------------------- flechas ----
@@ -1004,9 +1004,10 @@ def _flecha(grupo):
     return (b if punta is a else a), punta
 
 
-def _flecha_de_un_trazo(grupo):
+def _flecha_de_un_trazo(grupo, segura=False):
     """Flecha dibujada sin levantar el mouse: cuerpo recto y la punta como un
-    gancho corto. Devuelve (de dónde sale, a qué apunta) o None."""
+    gancho corto. Devuelve (de dónde sale, a qué apunta) o None. segura: solo con
+    los dos ganchos (vuelve a pasar por la punta); con uno se parece a una tilde."""
     trs = _trazos(grupo)
     if len(trs) != 1:
         return None
@@ -1024,6 +1025,10 @@ def _flecha_de_un_trazo(grupo):
         return None
     if _dist(tr[k], tr[-1]) > 0.7 * cola:
         return None          # la punta va y vuelve: no es la prolongación de la raya
+    if segura:
+        lejos = [i for i in range(k, len(tr)) if _dist(tr[k], tr[i]) > 5]
+        if not lejos or not any(_dist(tr[k], p) < 4 for p in tr[lejos[0]:]):
+            return None
     return tr[0], tr[k]
 
 
@@ -1196,11 +1201,12 @@ def _describir(e, hoja, notas, rect_marca):
         if raya[0] in ("medio", "debajo", "arriba"):
             return _t("raya") % (_t(raya[0]), _esc(_citar(raya[1]))) + _contexto(raya[1], fil, ren)
         return _t("encima_de") % _esc(_citar(raya[1]))
+    flecha = flecha or _flecha_de_un_trazo(g, segura=True)
     tilde = None if flecha else _tilde(g)
     if tilde:
         p, en = _punto_de("tilde", tilde, caja, cas)
         return _t("tilde") % ((_t("en_casilla") if en else "") + _donde(p, fil, ren, caja, cas, en))
-    if circ is not None:
+    if circ is not None and not flecha:
         p, en = _punto_de("circulo", centro, caja, cas)
         return _t("circulo_casilla" if en else "circulo_vacio") % _donde(p, fil, ren, caja, cas, en) \
             + _t("zona") % _zona(rect, hoja)

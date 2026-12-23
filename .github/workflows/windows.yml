@@ -4,7 +4,7 @@ name: Windows
 
 on:
   push:
-    branches: [claude/sharp-bardeen-90h2kw, claude/adoring-davinci-9cu2pc, claude/lector-critica-3]
+    branches: [claude/sharp-bardeen-90h2kw, claude/adoring-davinci-9cu2pc, claude/lector-critica-3, claude/lector-marcas-fieles]
 
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: python -m pip install --disable-pip-version-check pymupdf pillow
+      - run: python -m pip install --disable-pip-version-check -r requisitos.txt
       - name: Escala de pantalla
         run: python .github/prueba_windows.py escala ${{ matrix.escala }}
       - name: autotest.py
@@ -76,7 +76,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: python -m pip install --disable-pip-version-check pymupdf pillow
+      - run: python -m pip install --disable-pip-version-check -r requisitos.txt
       - run: python .github/prueba_windows.py escala ${{ matrix.escala }}
       - name: Medir
         shell: bash
@@ -126,7 +126,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: python -m pip install --disable-pip-version-check pymupdf pillow
+      - run: python -m pip install --disable-pip-version-check -r requisitos.txt
       - run: python .github/prueba_windows.py escala 100
       - name: Instalar (dos veces, la segunda encima de la primera)
         run: |
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: python -m pip install --disable-pip-version-check pymupdf pillow pyinstaller
+      - run: python -m pip install --disable-pip-version-check -r requisitos-exe.txt
       - run: python .github/prueba_windows.py escala 100
       - name: Armar el .exe
         run: |

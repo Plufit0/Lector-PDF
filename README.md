@@ -24,6 +24,8 @@ y listo: no hace falta copiar ningún mensaje aparte.
 
 <p align="center"><img src="docs/captura-es.png" alt="Lector PDF en español" width="900"></p>
 
+> 💻 Para **Windows de 64 bits** (10 u 11). **No usa internet: nada sale de tu PC.**
+
 ### Qué se puede hacer
 
 - **Dibujar** a mano alzada, **escribir notas** y **resaltar** texto encima del PDF.
@@ -38,12 +40,13 @@ y listo: no hace falta copiar ningún mensaje aparte.
 - **Mis marcas**: la lista de todo lo que marcaste; un clic te lleva a cada una.
 - **Guardar** como en cualquier editor: la primera vez elegís el nombre de la
   copia y después `Ctrl+S` guarda encima. **Copiar archivo** deja el PDF listo
-  para pegarlo en el chat con `Ctrl+V`.
+  para pegarlo en el chat con `Ctrl+V` (y antes guarda lo que falte).
 - La lista de PDFs abre en **la última carpeta que usaste**, y cada PDF, en **la
   página donde lo dejaste**.
 - Si se corta la luz, al reabrir el PDF te ofrece **recuperar las marcas** sin guardar.
 - Abre PDFs **con contraseña** (te la pide; la copia con tus marcas sale sin ella).
-- Interfaz en **español e inglés** (botón *English / Español*).
+- Interfaz en **español e inglés** (botón *English / Español*); la primera vez,
+  en el idioma de tu Windows.
 
 ### Atajos principales
 
@@ -73,7 +76,7 @@ Pasando el mouse por cualquier botón aparece qué hace y su atajo.
 
 ### Descargar y usar
 
-No hay que instalar nada. Funciona en **Windows**.
+No hay que instalar nada. Funciona en **Windows de 64 bits** (10 u 11).
 
 1. Bajá **[LectorPDF.exe](https://github.com/Plufit0/Lector-PDF/releases/latest/download/LectorPDF.exe)**
    (o entrá a **Releases**, a la derecha de esta página, y en la última versión
@@ -89,8 +92,8 @@ algo malo.
 <details>
 <summary>Desde el código (para quien quiera modificarlo)</summary>
 
-Requiere **Python 3.11** con `python -m pip install pymupdf pillow`. Se abre con
-`pythonw lector.pyw`. Para armar el `.exe`: `python -m pip install pyinstaller`
+Requiere **Python 3.11** con `python -m pip install -r requisitos.txt`. Se abre con
+`pythonw lector.pyw`. Para armar el `.exe`: `python -m pip install -r requisitos-exe.txt`
 y después `powershell -ExecutionPolicy Bypass -File armar_exe.ps1` (sale en
 `dist\`). `instalar.ps1` deja una copia en `C:\Program Files\Mios\LectorPDF`
 con acceso directo en el escritorio.
@@ -116,6 +119,10 @@ python leer_devolucion.py "archivo-devolucion.pdf"
 Devuelve el texto original limpio, cada marca con su nombre y la frase sobre la
 que cae, y una imagen de cada página marcada (para ver si un trazo es un
 círculo, un tachado o una flecha).
+
+Si un gesto no queda claro, la hoja-guía no adivina: dice que está "dibujado
+encima de" y nombra el texto. Con una tilde o una X en una casilla, dice qué
+opción está a su misma altura.
 
 ### Cómo se guardan las marcas
 
@@ -143,6 +150,8 @@ saca la hoja-guía y los números, y los vuelve a hacer al guardar.
 | `errores.py` | registro de errores de la sesión |
 | `mano.cur` | el cursor de mano para arrastrar la hoja |
 | `autotest.py` | pruebas automáticas: `python autotest.py` (en Linux: `xvfb-run python3 autotest.py`) |
+| `prueba_marcas.py` | marcas al azar sobre hojas con opciones: mide si la hoja-guía nombra la correcta |
+| `requisitos.txt` + `requisitos-exe.txt` | las versiones con las que anda y con las que se arma el `.exe` |
 | `instalar.ps1` | copia el programa a Program Files (desde el código) |
 | `armar_exe.ps1` + `LectorPDF.spec` | arman `LectorPDF.exe` |
 
@@ -167,6 +176,8 @@ tells the AI what the file is and describes each mark (what it is and which text
 it falls on), and every mark carries its number next to it. Upload it to any AI
 chat and that's it: no separate message to copy.
 
+> 💻 For **64-bit Windows** (10 or 11). **It does not use the internet: nothing leaves your PC.**
+>
 > 🔒 **Your original PDF is never modified.** Marks are always saved to a new
 > copy (`document-feedback.pdf`), so you can mark it up without worry.
 
@@ -185,12 +196,13 @@ chat and that's it: no separate message to copy.
 - **My marks**: the list of everything you marked; one click takes you to each one.
 - **Save** like in any editor: the first time you choose the copy's name, and
   then `Ctrl+S` saves over it. **Copy file** gets the PDF ready to paste in the
-  chat with `Ctrl+V`.
+  chat with `Ctrl+V` (saving first whatever is missing).
 - The PDF list opens in **the last folder you used**, and each PDF on **the page
   where you left off**.
 - If the power goes out, reopening the PDF offers to **recover unsaved marks**.
 - Opens **password-protected** PDFs (it asks; the marked copy is saved without it).
-- Interface in **Spanish and English** (*English / Español* button).
+- Interface in **Spanish and English** (*English / Español* button); the first
+  time, it follows your Windows language.
 
 ### Main shortcuts
 
@@ -220,7 +232,7 @@ Hovering over any button shows what it does and its shortcut.
 
 ### Download and use
 
-Nothing to install. Runs on **Windows**.
+Nothing to install. Runs on **64-bit Windows** (10 or 11).
 
 1. Download **[LectorPDF.exe](https://github.com/Plufit0/Lector-PDF/releases/latest/download/LectorPDF.exe)**
    (or open **Releases**, on the right of this page, and click `LectorPDF.exe`
@@ -235,8 +247,8 @@ new and not signed by a company, not because there is anything wrong with it.
 <details>
 <summary>From the source code (for anyone who wants to modify it)</summary>
 
-Requires **Python 3.11** with `python -m pip install pymupdf pillow`. Run it with
-`pythonw lector.pyw`. To build the `.exe`: `python -m pip install pyinstaller`
+Requires **Python 3.11** with `python -m pip install -r requisitos.txt`. Run it with
+`pythonw lector.pyw`. To build the `.exe`: `python -m pip install -r requisitos-exe.txt`
 and then `powershell -ExecutionPolicy Bypass -File armar_exe.ps1` (it lands in
 `dist\`). `instalar.ps1` puts a copy in `C:\Program Files\Mios\LectorPDF` with a
 desktop shortcut.
@@ -262,6 +274,10 @@ python leer_devolucion.py "file-devolucion.pdf"
 It returns the clean original text, each mark with its name and the sentence it
 falls on, and an image of every marked page (to see whether a stroke is a
 circle, a strikethrough or an arrow).
+
+When a gesture is not clear, the guide page does not guess: it says the mark is
+"drawn on top of" and names the text. For a tick or an X in a checkbox, it says
+which option is at the same height.
 
 ### How marks are stored
 
@@ -289,6 +305,8 @@ the guide page and the numbers, and rebuilds them when saving.
 | `errores.py` | session error log |
 | `mano.cur` | the hand cursor for dragging the sheet |
 | `autotest.py` | automated tests: `python autotest.py` |
+| `prueba_marcas.py` | random marks on sheets with options: measures whether the guide page names the right one |
+| `requisitos.txt` + `requisitos-exe.txt` | the versions it runs on and those used to build the `.exe` |
 | `instalar.ps1` | copies the program to Program Files (from source) |
 | `armar_exe.ps1` + `LectorPDF.spec` | build `LectorPDF.exe` |
 

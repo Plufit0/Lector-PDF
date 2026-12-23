@@ -21,7 +21,15 @@ import os
 import sys
 import traceback
 
+import idiomas
+
 _NOMBRE_APP = "LectorPDF"
+
+# La version que se ve en la ayuda y en el registro de errores. Se cambia al
+# publicar una version nueva en GitHub.
+VERSION = "1.1"
+# Donde se avisa un error (los "Issues" del proyecto en GitHub).
+AVISOS = "https://github.com/Plufit0/Lector-PDF/issues"
 
 
 def carpeta_datos():
@@ -66,21 +74,20 @@ def anotar(titulo, excepcion=None, detalle_extra=""):
 def _volcar():
     try:
         with open(ARCHIVO, "w", encoding="utf-8") as f:
-            f.write("ERRORES DE LA ULTIMA SESION DEL LECTOR PDF\n")
-            f.write("=" * 66 + "\n")
-            f.write("Programa : %s\n" % os.path.dirname(os.path.abspath(__file__)))
-            f.write("Python   : %s\n" % sys.executable)
-            f.write("Total    : %d error(es)\n\n" % len(_sesion))
+            r = idiomas.t
+            f.write(r("reg_titulo") + "\n" + "=" * 66 + "\n")
+            f.write("%s %s (%s)\n" % (r("app_titulo"), VERSION, sys.platform))
+            f.write("%s\n" % (r("reg_programa") % os.path.dirname(os.path.abspath(__file__))))
+            f.write("Python: %s\n" % sys.executable)
+            f.write("%s\n%s\n\n" % (r("reg_total") % len(_sesion), r("reg_avisar") % AVISOS))
 
-            f.write("RESUMEN (para leer de un vistazo)\n")
-            f.write("-" * 66 + "\n")
+            f.write(r("reg_resumen") + "\n" + "-" * 66 + "\n")
             for i, (hora, titulo, _) in enumerate(_sesion, 1):
                 f.write("%2d. [%s] %s\n" % (i, hora, titulo))
-            f.write("\n\nDETALLE COMPLETO (para pasarle al agente)\n")
-            f.write("=" * 66 + "\n")
+            f.write("\n\n" + r("reg_detalle") + "\n" + "=" * 66 + "\n")
             for i, (hora, titulo, detalle) in enumerate(_sesion, 1):
-                f.write("\n--- %d de %d --- [%s] %s\n" % (i, len(_sesion), hora, titulo))
-                f.write(detalle if detalle else "(sin detalle tecnico)\n")
+                f.write("\n--- %d / %d --- [%s] %s\n" % (i, len(_sesion), hora, titulo))
+                f.write(detalle if detalle else r("reg_sin_detalle") + "\n")
     except Exception:
         # Si ni siquiera se puede escribir el registro, no hay nada mas que
         # hacer: lo importante es no tumbar el programa por esto.

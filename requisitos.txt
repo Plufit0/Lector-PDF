@@ -1,0 +1,4 @@
+# Lo que necesita el programa para andar desde el codigo (Python 3.11):
+#   python -m pip install -r requisitos.txt
+pymupdf==2.3
+pillow==13.0.0

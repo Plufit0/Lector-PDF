@@ -1,7 +1,8 @@
 # armar_exe.ps1 — arma dist\LectorPDF.exe, el archivo que se sube a GitHub Releases.
 #
 # Lo corre quien mantiene el programa, no quien lo usa. Necesita el Python que
-# tiene pymupdf, pillow y pyinstaller (python -m pip install pyinstaller).
+# tiene lo de requisitos-exe.txt (python -m pip install -r requisitos-exe.txt):
+# versiones fijas, para que el .exe salga siempre igual al que se probo.
 # La receta está en LectorPDF.spec. build\ y dist\ no se versionan.
 
 param(

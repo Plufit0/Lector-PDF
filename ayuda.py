@@ -26,8 +26,10 @@ idioma mostrar.
 """
 
 import tkinter as tk
+import webbrowser
 from tkinter import ttk
 
+import errores
 import idiomas
 from estilo import Boton, px
 
@@ -203,10 +205,12 @@ CHROME = {
                           "Cuando haya alguno, queda anotado en:\n%s",
                     "en": "There were no errors in this session.\n\n"
                           "When there is one, it will be logged in:\n%s"},
-    "pie_errores": {"es": "Si aparece un cartel de error, pasáselo al agente tal cual: el "
+    "pie_errores": {"es": "Si aparece un cartel de error, avisalo en " + errores.AVISOS + " : el "
                           "detalle queda anotado en la carpeta LectorPDF de tus datos locales.",
-                    "en": "If an error message appears, pass it to the agent as is: the "
+                    "en": "If an error message appears, report it at " + errores.AVISOS + " : the "
                           "details are logged in the LectorPDF folder of your local data."},
+    "version": {"es": "Versión %s", "en": "Version %s"},
+    "avisar": {"es": "Avisar un error (abre GitHub)", "en": "Report an error (opens GitHub)"},
     "pie_boton": {"es": "Esta misma ayuda está en el botón “?” del programa (F1).",
                   "en": "This same help is in the program's “?” button (F1)."},
 }
@@ -239,7 +243,8 @@ def como_texto(idioma=None):
     """
     import textwrap
     idioma = idioma if idioma in ("es", "en") else _idioma()
-    lineas = [TITULO.upper(), "=" * len(TITULO), "", BAJADA[idioma], ""]
+    lineas = [TITULO.upper(), "=" * len(TITULO), "", BAJADA[idioma],
+              _chrome("version", idioma) % errores.VERSION, ""]
     titulo = _chrome("pestana_pasos", idioma)
     lineas += ["", titulo, "-" * len(titulo)]
     for n, (tit, texto) in enumerate(PASOS[idioma], 1):
@@ -256,7 +261,7 @@ def como_texto(idioma=None):
             prefijo = "  %-26s " % teclas_como_texto(teclas)
             lineas.append(textwrap.fill(que, 78, initial_indent=prefijo,
                                         subsequent_indent=" " * len(prefijo)))
-    lineas += ["", "", textwrap.fill(_chrome("pie_errores", idioma), 78),
+    lineas += ["", "", textwrap.fill(_chrome("pie_errores", idioma), 78, break_on_hyphens=False),
                _chrome("pie_boton", idioma)]
     return "\n".join(lineas)
 
@@ -298,8 +303,12 @@ class Ventana(tk.Toplevel):
             Boton(pie, _chrome("ver_errores", self.idioma),
                   lambda: self._mostrar_errores(ruta_errores)).pack(
                       side="left", padx=12, pady=10)
+        Boton(pie, _chrome("avisar", self.idioma),
+              lambda: webbrowser.open(errores.AVISOS)).pack(side="left", pady=10)
         Boton(pie, _chrome("cerrar", self.idioma), self.destroy, clase="suave",
               padx=px(18)).pack(side="right", padx=12, pady=10)
+        tk.Label(pie, text=_chrome("version", self.idioma) % errores.VERSION, bg="#F3F4F6", fg=GRIS,
+                 font=("Segoe UI", 9)).pack(side="right", padx=4)
 
         pestanas = ttk.Notebook(self)
         pestanas.pack(fill="both", expand=True, padx=12, pady=(10, 0))

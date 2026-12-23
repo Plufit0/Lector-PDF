@@ -106,10 +106,34 @@ class PideClave(ValueError):
     """El PDF esta protegido y hace falta la contrasena para abrirlo."""
 
 
+class NoEsPDF(ValueError):
+    """El archivo se llama .pdf pero adentro es otra cosa (una foto, una pagina
+    web que bajo en lugar del documento)."""
+
+
+def _abrir_pdf(ruta):
+    """pymupdf.open, solo para PDF de verdad. Una foto o una pagina web con nombre
+    ".pdf" tambien abren, y al pedirles las anotaciones el programa entero se
+    cerraba de golpe, sin ningun cartel."""
+    try:
+        doc = pymupdf.open(ruta)
+    except pymupdf.EmptyFileError:
+        raise
+    except pymupdf.FileDataError:
+        with open(ruta, "rb") as f:
+            if b"%PDF" not in f.read(1024):
+                raise NoEsPDF(idiomas.t("no_es_pdf")) from None
+        raise
+    if not doc.is_pdf:
+        doc.close()
+        raise NoEsPDF(idiomas.t("no_es_pdf"))
+    return doc
+
+
 def _abrir(ruta, clave=None):
     """Abre un PDF, con su contrasena si tiene. Con la clave mal (o sin ella)
     levanta PideClave, con un mensaje que se entiende."""
-    doc = pymupdf.open(ruta)
+    doc = _abrir_pdf(ruta)
     if doc.needs_pass and not (clave and doc.authenticate(clave)):
         doc.close()
         raise PideClave(idiomas.t("pdf_con_contrasena"))
@@ -158,6 +182,8 @@ def nombre_por_defecto(tipo, pagina, indice):
     ("lo que dice la nota-p05-3") sin tener el documento delante.
     """
     base = {"lapiz": "dibujo", "resaltado": "resaltado"}.get(tipo, "nota")
+    if idiomas.idioma_actual() == "en":
+        base = {"dibujo": "drawing", "resaltado": "highlight", "nota": "note"}[base]
     return "%s-p%02d-%d" % (base, pagina + 1, indice + 1)
 
 
@@ -503,7 +529,13 @@ def poner_nombres(marcas):
 
 
 def _limpiar_propias(pagina):
-    """Borra de la pagina las anotaciones firmadas por este programa."""
+    """Borra de la pagina las anotaciones firmadas por este programa.
+
+    Lo que otra persona contesto sobre una marca (la "respuesta" de Acrobat o de
+    Edge) cuelga de esa marca, y borrar la marca se llevaba tambien la respuesta.
+    Antes se la descuelga; guardar() la vuelve a colgar de la marca nueva.
+    Devuelve [(xref de la respuesta, nombre de la marca)]."""
+    respuestas = _descolgar_respuestas(pagina)
     a_borrar = []
     for annot in pagina.annots():
         try:
@@ -516,6 +548,52 @@ def _limpiar_propias(pagina):
             pagina.delete_annot(annot)
         except Exception:
             pass
+    return respuestas
+
+
+def _descolgar_respuestas(pagina):
+    doc, propias, ajenas = pagina.parent, {}, []
+    for annot in pagina.annots():
+        try:
+            info = annot.info or {}
+            if info.get("title", "") == AUTOR:
+                propias[annot.xref] = info.get("id", "") or ""
+            else:
+                ajenas.append(annot.xref)
+        except Exception:
+            continue
+    salida = []
+    for xref in ajenas:
+        clase, valor = doc.xref_get_key(xref, "IRT")
+        if clase == "xref" and int(valor.split()[0]) in propias:
+            nombre = propias[int(valor.split()[0])]
+            if nombre.endswith(SUFIJO_ANCLA):
+                nombre = nombre[:-len(SUFIJO_ANCLA)]
+            doc.xref_set_key(xref, "IRT", "null")
+            salida.append((xref, nombre))
+    return salida
+
+
+def huella(ruta):
+    """Fecha y tamano de un archivo, para saber si otro programa lo cambio. None
+    si no esta."""
+    try:
+        st = os.stat(ruta)
+        return st.st_mtime_ns, st.st_size
+    except (OSError, TypeError):
+        return None
+
+
+def es_original(ruta):
+    """True si en esa ruta hay un archivo que NO escribio este programa: no se
+    pisa nunca, ni eligiendo su nombre en "Guardar como..."."""
+    if not os.path.exists(ruta):
+        return False
+    try:
+        with pymupdf.open(ruta) as doc:
+            return not es_devolucion(doc)
+    except Exception:
+        return True
 
 
 def misma_ruta(a, b):
@@ -554,8 +632,10 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
         # Se limpian TODAS las paginas, no solo las que tienen marcas: si no,
         # una marca vieja de una pagina que ahora quedo vacia sobrevivia en el
         # archivo sin que el visor la mostrara.
+        respuestas = []         # lo que otros contestaron sobre estas marcas
         for pagina in doc:
-            _limpiar_propias(pagina)
+            respuestas += _limpiar_propias(pagina)
+        escritas = {}           # nombre de la marca -> su lugar en el PDF nuevo
         # Las palabras de cada hoja, leidas ANTES de poner las marcas: la guia
         # dice sobre que texto del documento cae cada marca.
         entradas = []
@@ -568,19 +648,19 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
                 {n: guia.casillas_de(doc[n]) for n in palabras
                  if any(mk["tipo"] == "lapiz" for mk in marcas[n])})
         except Exception as e:
-            fallos.append("hoja-guia: %s" % e)
+            fallos.append(idiomas.t("fallo_guia") % e)
         for numero, lista in sorted(marcas.items()):
             if numero < 0 or numero >= doc.page_count:
                 # El archivo cambió desde que se abrió (se volvió a bajar con
                 # menos hojas): esas marcas no entran y hay que decirlo.
-                fallos += ["pagina %d, %s: el PDF ya no tiene esa hoja" % (numero + 1, mk["nombre"])
+                fallos += [idiomas.t("fallo_sin_hoja") % (numero + 1, mk["nombre"])
                            for mk in lista]
                 continue
             pagina = doc[numero]
             # Espacio sin rotar: identidad si la pagina no esta rotada.
             m = pagina.derotation_matrix
             for marca in lista:
-                que = "pagina %d, %s" % (numero + 1, marca["nombre"])
+                que = idiomas.t("fallo_que") % (numero + 1, marca["nombre"])
                 try:
                     if marca["tipo"] == "lapiz":
                         # OJO: add_ink_annot exige pares de float, NO objetos
@@ -641,17 +721,18 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
 
                 # Lo que acompana a la marca. Si algo de esto falla, la marca
                 # queda guardada igual, pero se avisa que llego incompleta.
+                escritas[marca["nombre"]] = annot.xref
                 try:
                     _poner_nombre(doc, annot, marca)
                 except Exception as e:
-                    fallos.append("%s (nombre o referencia): %s" % (que, e))
+                    fallos.append(idiomas.t("fallo_nombre") % (que, e))
                 try:
                     # Si la marca esta atada a una frase, se escribe ademas un
                     # subrayado sobre esas palabras: es lo que le dice al agente
                     # A QUE se referia, sin deducirlo por la posicion.
                     _poner_ancla(doc, pagina, m, marca)
                 except Exception as e:
-                    fallos.append("%s (frase atada): %s" % (que, e))
+                    fallos.append(idiomas.t("fallo_frase") % (que, e))
                 if marca["tipo"] == "texto":
                     # Al final, despues de todo update(): cualquier update
                     # posterior volveria a poner el dibujo de PyMuPDF.
@@ -662,6 +743,11 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
                     # reabrir la nota se parte igual que antes.
                     if ancho:
                         doc.xref_set_key(annot.xref, CLAVE_ANCHO, "%.2f" % float(ancho))
+
+        for xref, nombre in respuestas:
+            # Si esa marca ya no esta, la respuesta queda como un comentario suelto.
+            if nombre in escritas:
+                doc.xref_set_key(xref, "IRT", "%d 0 R" % escritas[nombre])
 
         # La devolucion se explica sola (guia.py): numero junto a cada marca,
         # linea punteada hasta la frase atada, y la hoja-guia al principio.
@@ -683,7 +769,7 @@ def guardar(ruta_origen, ruta_destino, marcas, clave=None):
                     guia.poner_numero(doc, pagina, m, x, y, i, AUTOR)
                 guia.poner_hoja(doc, entradas)
             except Exception as e:
-                fallos.append("hoja-guia: %s" % e)
+                fallos.append(idiomas.t("fallo_guia") % e)
 
         meta = dict(doc.metadata or {})
         meta["producer"] = MARCA_PRODUCTOR
@@ -739,7 +825,7 @@ def doc_sin_marcas(ruta):
     (lo que decia el documento) saldria mezclado con el "canal 2" (lo que escribio
     el usuario encima) y el agente leeria sus propias notas como parte del documento.
     """
-    doc = pymupdf.open(ruta)
+    doc = _abrir_pdf(ruta)
     guia.quitar_hojas(doc)
     for numero in range(doc.page_count):
         _limpiar_propias(doc[numero])

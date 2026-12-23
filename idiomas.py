@@ -78,7 +78,11 @@ def set_idioma(codigo, persistir=True):
 
 
 def cargar_idioma_guardado():
-    """Lee el idioma recordado de la sesion anterior. Si no hay, deja espanol.
+    """Lee el idioma recordado de la sesion anterior.
+
+    La primera vez que se usa el programa, el de Windows: espanol si Windows esta
+    en espanol y, si no, ingles. A quien ya lo venia usando sin haber tocado el
+    boton no se le cambia nada: sigue en espanol.
 
     Se llama al arrancar el programa de verdad (main()), NO al importar el
     modulo: por eso el autotest, que no pasa por main(), corre siempre en 'es'.
@@ -89,9 +93,29 @@ def cargar_idioma_guardado():
             guardado = f.read().strip().lower()
         if guardado in IDIOMAS_VALIDOS:
             _idioma = guardado
+            return _idioma
     except OSError:
         pass
-    return _idioma
+    # Queda anotado: la proxima vez ya no es la primera.
+    return set_idioma(_idioma if _ya_se_uso() else _idioma_del_sistema())
+
+
+def _ya_se_uso():
+    """True si el programa ya dejo algo suyo en esta PC."""
+    try:
+        return bool(os.listdir(os.path.dirname(_archivo_idioma())))
+    except OSError:
+        return False
+
+
+def _idioma_del_sistema():
+    """'es' o 'en', segun el idioma en que esta Windows."""
+    try:
+        import ctypes
+        # Los diez bits de abajo dicen la lengua, sin el pais: 0x0A es espanol.
+        return "es" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x0A else "en"
+    except Exception:
+        return _idioma          # no es Windows: queda el de siempre
 
 
 def t(clave, **fmt):
@@ -145,8 +169,11 @@ TEXTOS = {
                    "en": "%d PDF(s). Double-click or Enter to open."},
     "bib_cuenta_filtrados": {"es": "%d de %d PDF(s). Doble clic o Enter para abrir.",
                              "en": "%d of %d PDF(s). Double-click or Enter to open."},
-    "bib_sin_pdfs": {"es": "No hay PDFs en esta carpeta.",
-                     "en": "There are no PDFs in this folder."},
+    "bib_sin_pdfs": {
+        "es": "No hay PDFs en esta carpeta.\n\nTocá “Cambiar carpeta…” para ir a donde los tenés,\n"
+              "o “Abrir archivo…” para abrir uno de cualquier lado.",
+        "en": "There are no PDFs in this folder.\n\nUse “Change folder…” to go to where yours are,\n"
+              "or “Open file…” to open one from anywhere."},
     "bib_sin_coincidencias": {"es": "Ningún PDF coincide con el filtro.",
                               "en": "No PDF matches the filter."},
     "bib_abrir": {"es": "Abrir", "en": "Open"},
@@ -327,6 +354,9 @@ TEXTOS = {
     "pie_guardado": {"es": "Guardado en %s.", "en": "Saved to %s."},
     "pie_archivo_copiado": {"es": "Archivo copiado: pegalo en el chat con Ctrl+V.",
                             "en": "File copied: paste it in the chat with Ctrl+V."},
+    "pie_archivo_no_copiado": {
+        "es": "No se pudo copiar el archivo. Está guardado en %s: arrastralo al chat desde ahí.",
+        "en": "The file could not be copied. It is saved in %s: drag it into the chat from there."},
     "pie_copiadas": {"es": "%d marca(s) copiada(s). Ctrl+V para pegar.",
                      "en": "%d mark(s) copied. Ctrl+V to paste."},
     "pie_pegadas": {"es": "%d marca(s) pegada(s).", "en": "%d mark(s) pasted."},
@@ -387,18 +417,56 @@ TEXTOS = {
     "app_fallo_titulo": {"es": "Algo salió mal", "en": "Something went wrong"},
     "app_fallo_cuerpo": {
         "es": "%s\n\nEs el error número %d de esta sesión.\n"
-              "Quedaron todos anotados en:\n%s",
+              "Quedaron todos anotados en:\n%s\n\nPodés avisarlo acá (sumá ese archivo):\n%s",
         "en": "%s\n\nThis is error number %d of this session.\n"
-              "They were all logged in:\n%s"},
+              "They were all logged in:\n%s\n\nYou can report it here (attach that file):\n%s"},
     "app_no_abrir_titulo": {"es": "No se pudo abrir", "en": "Could not open"},
     "app_no_abrir_cuerpo": {"es": "%s\n\n%s", "en": "%s\n\n%s"},
     "app_pdf_danado": {
         "es": "El archivo está dañado o incompleto. Si lo bajaste o lo copiaste, probá de nuevo.",
         "en": "The file is damaged or incomplete. If you downloaded or copied it, try again."},
+    "no_es_pdf": {
+        "es": "Este archivo no es un PDF, aunque su nombre termine en .pdf: adentro hay otra cosa "
+              "(una foto, una página web…). Si lo bajaste, volvé a bajarlo.",
+        "en": "This file is not a PDF, even though its name ends in .pdf: there is something else inside "
+              "(a photo, a web page…). If you downloaded it, download it again."},
+    "dlg_cambio_titulo": {"es": "La copia cambió", "en": "The copy has changed"},
+    "dlg_cambio_cuerpo": {
+        "es": "Otro programa cambió “%s” desde que la abriste o la guardaste.\n"
+              "Si guardás encima, lo que agregó se puede perder.\n\n"
+              "¿Guardar con otro nombre?\n\nSí: elegís otro nombre.   No: guarda encima igual.",
+        "en": "Another program changed “%s” since you opened or saved it.\n"
+              "If you save over it, what it added may be lost.\n\n"
+              "Save with a different name?\n\nYes: you choose another name.   No: saves over it anyway."},
+    "fallo_guia": {"es": "hoja-guía: %s", "en": "guide page: %s"},
+    "fallo_que": {"es": "página %d, %s", "en": "page %d, %s"},
+    "fallo_sin_hoja": {"es": "página %d, %s: el PDF ya no tiene esa hoja",
+                       "en": "page %d, %s: the PDF no longer has that page"},
+    "fallo_nombre": {"es": "%s (nombre o referencia): %s", "en": "%s (name or reference): %s"},
+    "fallo_frase": {"es": "%s (frase atada): %s", "en": "%s (tied sentence): %s"},
+    "formato_fecha": {"es": "%d/%m/%Y %H:%M", "en": "%Y-%m-%d %H:%M"},
+
+    # -------------------------------------------- registro de errores -------
+    "reg_titulo": {"es": "ERRORES DE LA ÚLTIMA SESIÓN DEL LECTOR PDF",
+                   "en": "ERRORS OF THE LAST LECTOR PDF SESSION"},
+    "reg_programa": {"es": "Programa: %s", "en": "Program: %s"},
+    "reg_total": {"es": "Total: %d error(es)", "en": "Total: %d error(s)"},
+    "reg_avisar": {"es": "Se avisan en: %s", "en": "Report them at: %s"},
+    "reg_resumen": {"es": "RESUMEN (para leer de un vistazo)", "en": "SUMMARY"},
+    "reg_detalle": {"es": "DETALLE COMPLETO", "en": "FULL DETAILS"},
+    "reg_sin_detalle": {"es": "(sin detalle técnico)", "en": "(no technical details)"},
+    "err_guardado_incompleto": {"es": "Guardado incompleto en %s", "en": "Incomplete save to %s"},
+    "err_no_guardar": {"es": "No se pudo guardar en %s", "en": "Could not save to %s"},
+    "err_no_copiar": {"es": "No se pudo copiar el archivo al portapapeles",
+                      "en": "Could not copy the file to the clipboard"},
+    "err_ventana": {"es": "Fallo no previsto en la ventana", "en": "Unexpected failure in the window"},
+    "err_no_abrir": {"es": "No se pudo abrir %s", "en": "Could not open %s"},
     "dlg_original_titulo": {"es": "Ese es el original", "en": "That is the original"},
     "dlg_original_cuerpo": {
-        "es": "El PDF original no se toca. Elegí otro nombre para la copia con tus marcas.",
-        "en": "The original PDF is never changed. Choose another name for the copy with your marks."},
+        "es": "Ese PDF no es una copia con tus marcas, y los originales no se tocan.\n"
+              "Elegí otro nombre para la copia.",
+        "en": "That PDF is not a copy with your marks, and originals are never changed.\n"
+              "Choose another name for the copy."},
     "app_sin_guardar_titulo": {"es": "Hay marcas sin guardar",
                                "en": "There are unsaved marks"},
     "app_sin_guardar_cuerpo": {
@@ -416,8 +484,8 @@ TEXTOS = {
     "app_no_arranco_titulo": {"es": "El Lector PDF no pudo arrancar",
                               "en": "Lector PDF could not start"},
     "app_no_arranco_cuerpo": {
-        "es": "%s\n\nEl detalle quedó en:\n%s\n\nPasale este texto al agente y lo arregla.",
-        "en": "%s\n\nThe details are in:\n%s\n\nGive this text to the agent and it will fix it."},
+        "es": "%s\n\nEl detalle quedó en:\n%s\n\nAvisalo acá, con ese detalle:\n%s",
+        "en": "%s\n\nThe details are in:\n%s\n\nReport it here, with those details:\n%s"},
 
     # ------------------------------------------------ anotaciones.py (visible) -
     "pdf_con_contrasena": {

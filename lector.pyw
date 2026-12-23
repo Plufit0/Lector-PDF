@@ -630,7 +630,7 @@ class Biblioteca(ttk.Frame):
             self.tabla.heading(c, text=t(k) + (flecha if c == col else ""))
         self.archivos = []
         for ruta, nombre, mtime, size in filas:
-            fecha = datetime.datetime.fromtimestamp(mtime).strftime("%d/%m/%Y %H:%M")
+            fecha = datetime.datetime.fromtimestamp(mtime).strftime(t("formato_fecha"))
             base = os.path.splitext(nombre)[0].lower()
             marcado = any(re.search(re.escape(suf) + r"(-\d+)?$", base)
                           for suf in SUFIJOS_DEVOLUCION)
@@ -738,6 +738,9 @@ class Visor(ttk.Frame):
         # reabierta se guarda encima de si misma; un PDF original, nunca: la
         # primera vez se pregunta el nombre de la copia.
         self.ruta_guardado = ruta if A.es_devolucion(self.doc) else None
+        # Fecha y tamano de esa copia: si cambian sin que haya guardado este
+        # programa, otro le agrego algo y guardar encima lo borraria.
+        self._huella_copia = A.huella(self.ruta_guardado)
         # Letra de las notas nuevas: la de la ultima nota del PDF (asi se
         # recuerda al reabrir); si no hay, la de entrada.
         notas = [m for p in sorted(self.marcas) for m in self.marcas[p] if m["tipo"] == "texto"]
@@ -2027,14 +2030,18 @@ class Visor(ttk.Frame):
             x0, y0, x1, y1 = max(0, x0), max(0, y0), min(ancho, x1), min(alto, y1)
             if x1 <= x0 or y1 <= y0:
                 continue
-            trozo = pintar_resaltados(self._hoja.recorte((x0, y0, x1, y1)), self._resaltados,
-                                      self.zoom, (x0, y0))
-            foto = ImageTk.PhotoImage(ImageChops.multiply(
-                trozo, Image.new("RGB", trozo.size, (168, 205, 250))))
-            self._img_sel.append(foto)      # Tk no la conserva por su cuenta
-            item = self.canvas.create_image(self.ox + x0, self.oy + y0, anchor="nw", image=foto,
-                                            tags="seltexto")
-            self.canvas.tag_raise(item, "hoja")     # encima de la hoja, debajo de las marcas
+            self._tenir((x0, y0, x1, y1), "seltexto")
+
+    def _tenir(self, caja, tag):
+        """Tine de celeste un pedazo de la hoja, como un resaltador: lo de abajo se
+        sigue leyendo. caja: en pixeles de la hoja."""
+        x0, y0, x1, y1 = caja
+        trozo = pintar_resaltados(self._hoja.recorte(caja), self._resaltados, self.zoom, (x0, y0))
+        foto = ImageTk.PhotoImage(ImageChops.multiply(
+            trozo, Image.new("RGB", trozo.size, (168, 205, 250))))
+        self._img_sel.append(foto)      # Tk no la conserva por su cuenta
+        item = self.canvas.create_image(self.ox + x0, self.oy + y0, anchor="nw", image=foto, tags=tag)
+        self.canvas.tag_raise(item, "hoja")     # encima de la hoja, debajo de las marcas
 
     def _dibujar_subrayado(self, ancla, tag):
         """La linea tenue debajo de la frase a la que esta atada una marca."""
@@ -2062,11 +2069,13 @@ class Visor(ttk.Frame):
             # nota). Queda arriba de la hoja y abajo de todas las marcas.
             # Un resaltado no lleva halo: esta pintado en la hoja y lo taparia.
             if marca["tipo"] != "resaltado":
-                halo = self.canvas.create_rectangle(x0 - 7, y0 - 7, x1 + 7, y1 + 7,
-                                                    fill="#9CC8F5", outline="",
-                                                    tags="seleccion")
-                if self.canvas.find_withtag("marca"):
-                    self.canvas.tag_lower(halo, "marca")
+                # Tine la hoja en vez de taparla: el bloque liso escondia el texto
+                # que se habia marcado.
+                ancho, alto = self._hoja.tam
+                caja = (max(0, int(x0 - 7 - self.ox)), max(0, int(y0 - 7 - self.oy)),
+                        min(ancho, int(x1 + 7 - self.ox)), min(alto, int(y1 + 7 - self.oy)))
+                if caja[2] > caja[0] and caja[3] > caja[1]:
+                    self._tenir(caja, "seleccion")
             self.canvas.create_rectangle(x0 - 4, y0 - 4, x1 + 4, y1 + 4,
                                          outline="#1971C2", width=2, dash=(4, 3),
                                          tags="seleccion")
@@ -2291,7 +2300,9 @@ class Visor(ttk.Frame):
             self._tmp = []
         elif self.modo == "texto":
             punto = self._a_pdf(e.x, e.y)
-            i = self._marca_en(punto)
+            # Sin margen: con el que se usa para elegir, un clic en el renglon de
+            # abajo reabria la nota de arriba y las dos quedaban en una.
+            i = self._marca_en(punto, margen=0.0)
             if (i is not None and not self.ancla_pendiente
                     and self.marcas[self.pno][i]["tipo"] == "texto"):
                 # Clic sobre una nota que ya existe: se edita esa, en vez de
@@ -2299,7 +2310,7 @@ class Visor(ttk.Frame):
                 self.seleccion = [i]
                 self._editar_nota_seleccionada()
                 return
-            self._abrir_editor(punto)
+            self._abrir_editor(punto, centrar=True)
             # Si en vez de soltar se arrastra, el arrastre elige el ancho de la
             # nota, como el cuadro de texto de Acrobat o de Figma (ver
             # _arrastre_nota). Un clic suelto la deja con el ancho de entrada.
@@ -2605,7 +2616,7 @@ class Visor(ttk.Frame):
             menu.add_command(label=t("pnl_resaltar"), command=self.resaltar_seleccion)
         else:
             menu.add_command(label=t("menu_nota_aca"),
-                             command=lambda: self._abrir_editor(punto))
+                             command=lambda: self._abrir_editor(punto, centrar=True))
             if getattr(self.app, "marcas_copiadas", None):
                 menu.add_command(label=t("menu_pegar"), accelerator="Ctrl+V",
                                  command=lambda: self.pegar(punto))
@@ -2623,6 +2634,12 @@ class Visor(ttk.Frame):
             return
         pasos = 1 if e.delta < 0 else -1
         prim, ult = self.canvas.yview()
+        if self._editor is not None:
+            # Con una nota abierta la rueda mueve la hoja pero no la cambia: al
+            # pasar de hoja la nota se cerraba a medio escribir.
+            if (pasos > 0 and ult < 0.9999) or (pasos < 0 and prim > 0.0001):
+                self.canvas.yview_scroll(pasos * 3, "units")
+            return
         # Pasar de pagina solo si YA se estaba en el borde antes de este tiron.
         if pasos > 0 and ult >= 0.9999:
             if self._puede_saltar(1):
@@ -2750,7 +2767,7 @@ class Visor(ttk.Frame):
         self._texto_sel = ""
         self._mostrar_panel(False)
 
-    def _marca_en(self, punto):
+    def _marca_en(self, punto, margen=5.0):
         """Indice de la marca que esta debajo del punto, o None.
 
         Se recorre de la ultima a la primera: si hay marcas encimadas, agarra la
@@ -2760,7 +2777,7 @@ class Visor(ttk.Frame):
             return None     # con el ojito apagado, lo que no se ve no se toca
         px, py = punto
         lista = self.marcas.get(self.pno, [])
-        tol = 5.0 / max(0.2, self.zoom)
+        tol = margen / max(0.2, self.zoom)
         for i in range(len(lista) - 1, -1, -1):
             mk = lista[i]
             r = self._bbox(mk)
@@ -2789,6 +2806,7 @@ class Visor(ttk.Frame):
         manija = None if sumando else self._manija_en(e)
         if manija is not None:
             self._empezar_manija(*manija)
+            self._redimensionando["clic"] = (e.x, e.y)
             return
         i = self._marca_en(punto)
         if self.refiriendo:
@@ -2827,19 +2845,30 @@ class Visor(ttk.Frame):
         self.palabras_sel = []
         self._texto_sel = ""
         # Preparar el movimiento: se anota desde donde se empezo a arrastrar.
-        self._arrastrando = {"desde": punto, "movido": False}
+        self._arrastrando = {"desde": punto, "movido": False, "clic": (e.x, e.y)}
         self.render(self.canvas.yview()[0])
         # El panel se abre al hacer clic, no al soltar: si esperara a que se
         # suelte, elegir algo y no moverlo no mostraria nada.
         self._refrescar_panel()
 
+    @staticmethod
+    def _es_temblor(datos, e):
+        """Menos de 4 pixeles desde el clic (lo mismo que usa Windows) no es
+        arrastrar: elegir una marca con el pulso un poco flojo la corria de lugar."""
+        x, y = datos.get("clic") or (e.x, e.y + 99)
+        return max(abs(e.x - x), abs(e.y - y)) < 4
+
     def _arrastre_seleccionar(self, e):
         punto = self._a_pdf(e.x, e.y)
         if self._redimensionando is not None:
+            if not self._redimensionando["movido"] and self._es_temblor(self._redimensionando, e):
+                return
             self._redimensionar(punto)
             return
         if self._arrastrando is not None and self.seleccion:
             if not self._arrastrando["movido"]:
+                if self._es_temblor(self._arrastrando, e):
+                    return
                 self._instantanea()          # una sola instantanea por movimiento
                 self._arrastrando["movido"] = True
             dx = punto[0] - self._arrastrando["desde"][0]
@@ -3526,7 +3555,10 @@ class Visor(ttk.Frame):
 
     # ---------------------------------------------------- editor de texto ----
 
-    def _abrir_editor(self, punto, texto="", nombre="", ancla=None, original=None):
+    def _abrir_editor(self, punto, texto="", nombre="", ancla=None, original=None,
+                      centrar=False):
+        # centrar: el renglon que se escribe queda a la altura del clic, y no
+        # colgando debajo (parecia una nota del renglon siguiente).
         # original = (indice, marca) cuando se edita una nota que ya existia:
         # sirve para devolverla tal cual si se cancela, y para conservar su
         # color, su referencia y su lugar en la lista al confirmar.
@@ -3561,7 +3593,10 @@ class Visor(ttk.Frame):
         else:
             ancho_caja, alto_caja = A.ANCHO_NOTA, A.ALTO_LINEA + 6.0
         x = min(max(2.0, punto[0]), max(2.0, rect.width - ancho_caja - 2.0))
-        y = min(max(2.0, punto[1]), max(2.0, rect.height - alto_caja))
+        y = punto[1]
+        if centrar and not ancla:
+            y -= A.medir_nota("", None, self._editor_cuerpo)[1] / 2.0
+        y = min(max(2.0, y), max(2.0, rect.height - alto_caja))
         punto = (x, y)
         self._editor_xy = punto
         self._editor_nombre = nombre
@@ -3885,6 +3920,14 @@ class Visor(ttk.Frame):
                                        t("dlg_sin_marcas_cuerpo"),
                                        parent=self):
                 return
+        huella = A.huella(self.ruta_guardado)
+        if not como and self.ruta_guardado and huella and huella != self._huella_copia:
+            r = messagebox.askyesnocancel(
+                t("dlg_cambio_titulo"),
+                t("dlg_cambio_cuerpo") % os.path.basename(self.ruta_guardado), parent=self)
+            if r is None:
+                return
+            como = r
         preguntar = como or not self.ruta_guardado
         if preguntar:
             carpeta = os.path.dirname(self.ruta_guardado or self.ruta)
@@ -3902,7 +3945,10 @@ class Visor(ttk.Frame):
                     return
                 # El original no se toca ni aunque se elija su nombre y se le
                 # diga que si al "¿Reemplazar?" de Windows.
-                if not (A.misma_ruta(destino, self.ruta) and not A.es_devolucion(self.doc)):
+                # Tampoco si lo abierto es la copia: ahi el original es otro archivo.
+                if (self.ruta_guardado and A.misma_ruta(destino, self.ruta_guardado)) or not (
+                        A.es_original(destino)
+                        or (A.misma_ruta(destino, self.ruta) and not A.es_devolucion(self.doc))):
                     break
                 messagebox.showwarning(t("dlg_original_titulo"), t("dlg_original_cuerpo"),
                                        parent=self)
@@ -3927,20 +3973,22 @@ class Visor(ttk.Frame):
         try:
             self._guardar_en(destino)
         except A.MarcasNoGuardadas as err:
-            errores.anotar("Guardado incompleto en %s" % os.path.basename(destino), err)
+            errores.anotar(t("err_guardado_incompleto") % os.path.basename(destino), err)
             messagebox.showwarning(
                 t("dlg_incompleto_titulo"),
                 t("dlg_incompleto_cuerpo")
                 % (destino, "\n".join(err.fallos)), parent=self)
             return
         except Exception as err:
-            errores.anotar("No se pudo guardar en %s" % destino, err)
+            errores.anotar(t("err_no_guardar") % destino, err)
             messagebox.showerror(
                 t("dlg_no_guardar_titulo"),
                 t("dlg_no_guardar_cuerpo") % err, parent=self)
             return
         finally:
             self._ocupado(False)
+            if self.ruta_guardado and A.misma_ruta(destino, self.ruta_guardado):
+                self._huella_copia = A.huella(destino)      # este cambio es nuestro
             if mismo:
                 # Volver a tomar el archivo, se haya guardado bien o mal, para
                 # que el programa nunca quede sin documento en pantalla.
@@ -3954,6 +4002,7 @@ class Visor(ttk.Frame):
 
         self.firma_guardada = self._firma()
         self.ruta_guardado = destino
+        self._huella_copia = A.huella(destino)
         memoria.borrar_borrador(self.ruta)
         self.app.actualizar_titulo()
         # Nada se copia solo al portapapeles (decision del Disenador). El cartel
@@ -3989,9 +4038,19 @@ class Visor(ttk.Frame):
         self._cargando = False
 
     def _copiar_archivo_guardado(self):
-        """Flechita de Guardar > "Copiar archivo": el PDF, listo para Ctrl+V."""
-        if self.ruta_guardado and copiar_archivo(self.ruta_guardado):
+        """Flechita de Guardar > "Copiar archivo": el PDF, listo para Ctrl+V.
+
+        Primero se guarda lo que falte (tambien la nota que se esta escribiendo):
+        si no, a la IA le llegaba la version de antes sin que nada lo dijera."""
+        self._cerrar_editor(confirmar=True)
+        if self.sucio or not self.ruta_guardado or not os.path.exists(self.ruta_guardado):
+            self.guardar()
+            if self.sucio or not self.ruta_guardado:
+                return          # no se guardo (o se cancelo): no se copia lo viejo
+        if copiar_archivo(self.ruta_guardado):
             self.pie.config(text=t("pie_archivo_copiado"))
+        else:
+            self.pie.config(text=t("pie_archivo_no_copiado") % os.path.dirname(self.ruta_guardado))
 
     def _ocupado(self, si, aviso="pie_guardando"):
         """Cursor de espera mientras se guarda: un PDF grande tarda unos
@@ -4057,7 +4116,7 @@ def copiar_archivo(ruta):
         return True
     except Exception as err:
         try:
-            errores.anotar("No se pudo copiar el archivo al portapapeles", err)
+            errores.anotar(t("err_no_copiar"), err)
         except Exception:
             pass
         return False
@@ -4377,7 +4436,7 @@ class App(tk.Tk):
         archivo entero al agente.
         """
         try:
-            cuantos = errores.anotar("Fallo no previsto en la ventana", valor)
+            cuantos = errores.anotar(t("err_ventana"), valor)
             # Un cartel cada tanto: si un error se repetia en cada movimiento del
             # mouse, salian decenas de carteles encimados. Los demas quedan igual
             # anotados en el registro.
@@ -4388,7 +4447,7 @@ class App(tk.Tk):
             self.after(50, lambda: messagebox.showerror(
                 t("app_fallo_titulo"),
                 t("app_fallo_cuerpo")
-                % (valor, cuantos, errores.ARCHIVO), parent=self))
+                % (valor, cuantos, errores.ARCHIVO, errores.AVISOS), parent=self))
         except Exception:
             pass
 
@@ -4448,7 +4507,7 @@ class App(tk.Tk):
                     if not clave:
                         return
         except Exception as err:
-            errores.anotar("No se pudo abrir %s" % os.path.basename(ruta), err)
+            errores.anotar(t("err_no_abrir") % os.path.basename(ruta), err)
             if isinstance(err, (RuntimeError, pymupdf.mupdf.FzErrorBase)):
                 err = t("app_pdf_danado")       # antes: "Failed to open file... as type pdf"
             messagebox.showerror(t("app_no_abrir_titulo"),
@@ -4500,8 +4559,16 @@ class App(tk.Tk):
     def volver_biblioteca(self):
         if self.visor is not None and not self._confirmar_descartar():
             return
-        # Al volver, queda elegido en la lista el PDF que se estaba mirando.
-        self.mostrar_biblioteca(seleccionar=self.visor.ruta if self.visor else None)
+        # Al volver, queda elegida en la lista la copia con las marcas (la que se
+        # manda); si no se guardo ninguna ahi, el PDF que se estaba mirando.
+        elegir = None
+        if self.visor is not None:
+            elegir, copia = self.visor.ruta, self.visor.ruta_guardado
+            if copia and os.path.exists(copia) and (
+                    self.biblioteca is None
+                    or A.misma_ruta(os.path.dirname(copia), self.biblioteca.carpeta)):
+                elegir = copia
+        self.mostrar_biblioteca(seleccionar=elegir)
 
     def _confirmar_descartar(self):
         if self.visor is None:
@@ -4685,7 +4752,8 @@ def _morir_avisando(err):
         raiz.withdraw()
         messagebox.showerror(
             t("app_no_arranco_titulo"),
-            t("app_no_arranco_cuerpo") % (err, archivo))
+            t("app_no_arranco_cuerpo")
+            % (err, archivo, "https://github.com/Plufit0/Lector-PDF/issues"))
         raiz.destroy()
     except Exception:
         pass
