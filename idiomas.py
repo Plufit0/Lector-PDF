@@ -350,6 +350,8 @@ TEXTOS = {
                      "en": "Back on page %d, where you left off. Ctrl+Home: go to the start."},
     "ayudante_caido": {"es": "Se interrumpió el trabajo. Probá de nuevo.",
                        "en": "The work was interrupted. Please try again."},
+    "pie_hoja_danada": {"es": "Esa hoja no se puede leer: el archivo cambió o está dañado. Seguís en la de antes.",
+                        "en": "That page cannot be read: the file changed or is damaged. You are still on the previous one."},
     "pie_cargando": {"es": "Cargando la hoja…", "en": "Loading the page…"},
     "pie_guardando": {"es": "Guardando…", "en": "Saving…"},
     "pie_guardado": {"es": "Guardado en %s.", "en": "Saved to %s."},
@@ -423,6 +425,9 @@ TEXTOS = {
               "They were all logged in:\n%s\n\nYou can report it here (attach that file):\n%s"},
     "app_no_abrir_titulo": {"es": "No se pudo abrir", "en": "Could not open"},
     "app_no_abrir_cuerpo": {"es": "%s\n\n%s", "en": "%s\n\n%s"},
+    "app_no_esta": {
+        "es": "El archivo ya no está en esa carpeta: lo movieron, lo borraron o el disco no está conectado.",
+        "en": "The file is no longer in that folder: it was moved or deleted, or the drive is not connected."},
     "app_pdf_danado": {
         "es": "El archivo está dañado o incompleto. Si lo bajaste o lo copiaste, probá de nuevo.",
         "en": "The file is damaged or incomplete. If you downloaded or copied it, try again."},

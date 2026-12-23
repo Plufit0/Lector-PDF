@@ -88,9 +88,79 @@ def recordar_posicion(ruta, pno):
 
 # ------------------------------------------------ marcas todavía sin guardar --
 
+#
+# El mismo PDF puede estar abierto en dos ventanas del programa. Cada una tiene su
+# lugar (el borrador 1, el 2...) y lo deja tomado mientras vive, con un archivo
+# trabado que el sistema suelta solo si el programa se corta. Sin esto, la segunda
+# ventana ofrecía recuperar lo que la primera estaba escribiendo y, al cerrarse, se
+# lo borraba.
+
+LUGARES = 6
+_tomados = {}           # clave -> (número de lugar, archivo trabado o None)
+_tamanos = {}           # clave -> último tamaño conocido del PDF
+
+
+def _nombre_borrador(clave, lugar):
+    nombre = hashlib.sha1(clave.encode("utf-8", "replace")).hexdigest()[:20]
+    return os.path.join(_carpeta(), "borradores", nombre + ("" if lugar == 1 else "-%d" % lugar))
+
+
+def _trabar(archivo):
+    """El archivo abierto y trabado; False si lo tiene otra ventana."""
+    os.makedirs(os.path.dirname(archivo), exist_ok=True)
+    f = open(archivo, "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close()
+        return False
+
+
+def _lugar(clave):
+    """El lugar de esta ventana para ese PDF: el que tenga un borrador que quedó de un
+    corte o, si no, el primero libre."""
+    if clave not in _tomados:
+        libres = []
+        for k in range(1, LUGARES + 1):
+            try:
+                f = _trabar(_nombre_borrador(clave, k) + ".uso")
+            except OSError:
+                f = None            # no se puede escribir ahí: se sigue como si nada
+            if f is not False:
+                libres.append((k, f))
+        libres.sort(key=lambda l: not os.path.exists(_nombre_borrador(clave, l[0]) + ".json"))
+        _tomados[clave] = libres[0] if libres else (LUGARES + 1, None)
+        for k, f in libres[1:]:
+            _destrabar(_nombre_borrador(clave, k) + ".uso", f)
+    return _tomados[clave][0]
+
+
+def _destrabar(archivo, f):
+    if f:
+        f.close()
+        try:
+            os.remove(archivo)
+        except OSError:
+            pass
+
+
+def soltar():
+    """Al cerrar un PDF: sus lugares quedan libres para otra ventana."""
+    for clave, (k, f) in _tomados.items():
+        _destrabar(_nombre_borrador(clave, k) + ".uso", f)
+    _tomados.clear()
+
+
 def _archivo_borrador(ruta):
-    nombre = hashlib.sha1(_clave(ruta).encode("utf-8", "replace")).hexdigest()[:20]
-    return os.path.join(_carpeta(), "borradores", nombre + ".json")
+    clave = _clave(ruta)
+    return _nombre_borrador(clave, _lugar(clave)) + ".json"
 
 
 def guardar_borrador(ruta, marcas, copia=None):
@@ -102,9 +172,13 @@ def guardar_borrador(ruta, marcas, copia=None):
     rutas = {_clave(r): r for r in (ruta, copia) if r}
     for clave, r in rutas.items():
         try:
-            tamano = os.path.getsize(r)
+            tamano = _tamanos[clave] = os.path.getsize(r)
         except OSError:
-            continue
+            # Se sacó el pendrive o se cayó la red: se sigue escribiendo igual, con el
+            # tamaño que tenía. Es justo cuando más falta hace.
+            if clave not in _tamanos:
+                continue
+            tamano = _tamanos[clave]
         _escribir(_archivo_borrador(r), {
             "ruta": clave, "tamano": tamano, "juntos": list(rutas),
             "marcas": {str(p): l for p, l in marcas.items() if l}})
@@ -118,6 +192,10 @@ def leer_borrador(ruta):
     """
     if not ACTIVA:
         return None
+    try:
+        _tamanos[_clave(ruta)] = os.path.getsize(ruta)
+    except OSError:
+        pass
     datos = _leer(_archivo_borrador(ruta))
     try:
         if datos["ruta"] != _clave(ruta) or datos["tamano"] != os.path.getsize(ruta):

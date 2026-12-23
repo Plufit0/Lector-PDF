@@ -384,7 +384,10 @@ class Globito:
             ancho = self._ventana.winfo_reqwidth()
             if x + ancho > self.widget.winfo_toplevel().winfo_rootx() \
                     + self.widget.winfo_toplevel().winfo_width():
-                x = max(0, self.widget.winfo_rootx() + self.widget.winfo_width() - ancho)
+                # Hasta el borde de la ventana y no hasta 0: en un monitor a la izquierda
+                # del principal todas las posiciones son negativas.
+                x = max(self.widget.winfo_toplevel().winfo_rootx(),
+                        self.widget.winfo_rootx() + self.widget.winfo_width() - ancho)
                 self._ventana.wm_geometry("+%d+%d" % (x, y))
         except Exception:
             self._ventana = None
@@ -523,7 +526,7 @@ class Biblioteca(ttk.Frame):
         self.vacio = tk.Label(cuerpo, text="", bg="white", fg=estilo.GRIS,
                               font=("Segoe UI", 12))
 
-        self.tabla.bind("<Double-1>", lambda e: self.abrir_seleccion())
+        self.tabla.bind("<Double-1>", self._doble_clic)
         self.tabla.bind("<Return>", lambda e: self.abrir_seleccion())
 
         self.estado = ttk.Label(pie, text="", foreground=estilo.GRIS)
@@ -678,6 +681,12 @@ class Biblioteca(ttk.Frame):
             texto, accion = "bib_otra_carpeta", self.elegir_carpeta
         self.principal.config(text=t(texto), command=accion)
 
+    def _doble_clic(self, e):
+        """Abre solo si es sobre un PDF: dos clics en el titulo de una columna (para
+        dar vuelta el orden) o en el blanco de abajo abrian el que estaba elegido."""
+        if self.tabla.identify_row(e.y) and self.tabla.identify_region(e.x, e.y) in ("cell", "tree"):
+            self.abrir_seleccion()
+
     def quitar_filtro(self):
         self.filtro.set("")
         self.tabla.focus_set()
@@ -778,6 +787,8 @@ class Visor(ttk.Frame):
         self._medidor = None        # cuadro escondido que mide los renglones de la nota
         self._editor_fuente = None
         self._cursor_actual = CURSORES[self.modo]
+        self._ajuste_pendiente = False  # la ventana cambio con una nota abierta
+        self._empuje = None             # el ultimo paso de mover con las flechas
         self._ultimo_salto = (0, 0.0)   # (direccion, momento) del ultimo salto con la rueda
         self._region = (0, 0)           # tamano total del area desplazable
         self._clave_imagen = None
@@ -1222,6 +1233,12 @@ class Visor(ttk.Frame):
         pno, (desde, hasta) = b["aciertos"][b["i"]]
         if pno != self.pno:
             self.ir_pagina(pno)
+        if pno not in self._palabras:
+            # El ayudante puede estar leyendo un escaneo (varios segundos): el texto de
+            # una hoja comun se saca aca en el acto y no se espera su turno.
+            sabidas = ocr.sabidas(self._pagina())
+            if sabidas is not None:
+                self._palabras[pno] = [tuple(w) for w in sabidas]
         elegidas = self._palabras_pagina()[desde:hasta + 1]
         self.seleccion = []
         self.palabras_sel = [pymupdf.Rect(w[:4]) for w in elegidas]
@@ -1680,6 +1697,14 @@ class Visor(ttk.Frame):
         if self.doc is None:
             return          # se esta guardando encima: al terminar se redibuja
         donde = self.canvas.yview()[0]
+        if self._editor is not None:
+            # Se esta escribiendo (Win+flecha, pasar a otro monitor): el cuadro sigue
+            # abierto en su lugar y el zoom se ajusta recien al cerrarlo. Antes la nota
+            # se cerraba sola y las letras que seguian cambiaban de herramienta.
+            self._ajuste_pendiente = True
+            self.render(donde, con_nota=True)
+            self._nota_a_la_vista()
+            return
         if self.modo_zoom != "libre":
             self._reajustar()
         # Redibujar limpia la barra de abajo. En una PC lenta la ventana termina
@@ -1688,6 +1713,20 @@ class Visor(ttk.Frame):
         self.render(donde)
         if aviso:
             self.pie.config(text=aviso)
+
+    def _nota_a_la_vista(self):
+        """Acomoda el cuadro de escribir despues de mover la hoja, y la hoja para que
+        el cuadro no quede fuera de la ventana."""
+        x, y = self._a_canvas(*self._editor_xy)
+        self.canvas.coords(self._editor_win, x, y)
+        ancho = float(self.canvas.itemcget(self._editor_win, "width") or 0)
+        for desde, largo, vista, region, mover in (
+                (x, ancho, self.canvas.winfo_width(), self._region[0], self.canvas.xview_moveto),
+                (y, self._editor.winfo_reqheight(), self.canvas.winfo_height(), self._region[1],
+                 self.canvas.yview_moveto)):
+            inicio = self.canvas.canvasx(0) if mover == self.canvas.xview_moveto else self.canvas.canvasy(0)
+            if desde < inicio or desde + largo > inicio + vista:
+                mover(max(0.0, desde - max(8.0, (vista - largo) / 2.0)) / max(1.0, region))
 
     def _reajustar(self):
         """Recalcula el zoom segun el modo, sin redibujar."""
@@ -1726,7 +1765,7 @@ class Visor(ttk.Frame):
         self.render(donde)
         self._pintar_botones()
 
-    def render(self, y_fraccion=0.0):
+    def render(self, y_fraccion=0.0, con_nota=False):
         """Arma el lienzo: la hoja, las marcas y lo elegido.
 
         La hoja la dibuja el ayudante, en pedazos, y se guarda: solo se vuelve a
@@ -1734,7 +1773,8 @@ class Visor(ttk.Frame):
         tanto se ve la misma hoja estirada (al cambiar el zoom) o en blanco, y lo
         que va llegando se pone encima (ver _llego_trozo).
         """
-        self._cerrar_editor(confirmar=True)
+        if not con_nota:
+            self._cerrar_editor(confirmar=True)
         if self.doc is None:
             return
         rect = self._pagina().rect
@@ -1761,10 +1801,10 @@ class Visor(ttk.Frame):
         lugar = (hoja.clave, self.ox, self.oy, region)
         if lugar == self._lugar:
             # La hoja ya esta puesta: se rehace solo lo que va encima.
-            self.canvas.delete("!hoja")
+            self.canvas.delete("!hoja&&!editor")
         else:
             self._lugar = lugar
-            self.canvas.delete("all")
+            self.canvas.delete("!editor")
             self._provisoria = None
             # Una sombra corta: la hoja se despega del fondo.
             self.canvas.create_rectangle(
@@ -2344,6 +2384,10 @@ class Visor(ttk.Frame):
     def _doble_click(self, e):
         """Doble clic en modo seleccionar: editar la nota que este debajo."""
         if self.modo != "seleccionar":
+            # Dos trazos seguidos desde el mismo lugar (la punta de una flecha) son dos
+            # trazos: Tk avisa el segundo como doble clic y se perdia.
+            if self.modo != "texto":
+                self._click(e)
             return
         i = self._marca_en(self._a_pdf(e.x, e.y))
         if i is None:
@@ -2629,7 +2673,7 @@ class Visor(ttk.Frame):
             if getattr(self.app, "marcas_copiadas", None):
                 menu.add_command(label=t("menu_pegar"), accelerator="Ctrl+V",
                                  command=lambda: self.pegar(punto))
-            if self.marcas.get(self.pno):
+            if self.marcas.get(self.pno) and self.ver_marcas:
                 menu.add_command(label=t("menu_seleccionar_todo"), accelerator="Ctrl+A",
                                  command=self.seleccionar_todo)
         try:
@@ -2705,6 +2749,8 @@ class Visor(ttk.Frame):
         del self.rehacer_pila[:]     # una accion nueva corta la rama de rehacer
 
     def _agregar(self, marca):
+        if not self.ver_marcas:
+            self.toggle_ver_marcas()    # lo recien agregado se tiene que ver
         self._instantanea()
         self.marcas.setdefault(self.pno, []).append(marca)
         self._dibujar_marca(marca, len(self.marcas[self.pno]) - 1)
@@ -2743,6 +2789,11 @@ class Visor(ttk.Frame):
         otra.append((pno, copy.deepcopy(self.marcas.get(pno, []))))
         self.marcas[pno] = lista
         self._limpiar_seleccion()
+        # Elegir a que se refiere una marca trabaja con su lugar en la lista, que acaba
+        # de cambiar: si no se abandona, la referencia se escribia en otra marca.
+        if self.refiriendo:
+            self.refiriendo = []
+            self._aplicar_cursor()
         if pno != self.pno:
             self.pno = pno
             self._reajustar()
@@ -2976,7 +3027,15 @@ class Visor(ttk.Frame):
         """Flechas del teclado con algo elegido: moverlo de a poquito."""
         if not self.seleccion:
             return
-        self._instantanea()
+        # Con la flecha apretada llegan 30 por segundo: todo el movimiento es UN paso de
+        # Deshacer. Si no, en tres segundos se llevaba los 100 que se recuerdan.
+        ahora, elegidas = time.monotonic(), list(self.seleccion)
+        antes = self._empuje
+        if not (antes and self.historial and self.historial[-1] is antes[0]
+                and antes[1] == elegidas and ahora - antes[2] < 0.8):
+            self._instantanea()
+        self._empuje = (self.historial[-1], elegidas, ahora)
+        del self.rehacer_pila[:]
         self._mover_seleccion(dx, dy)
         self.render(self.canvas.yview()[0])
         self._marcar_sucio()
@@ -2984,8 +3043,8 @@ class Visor(ttk.Frame):
     def seleccionar_todo(self):
         """Ctrl+A: elegir todas las marcas de la pagina."""
         lista = self.marcas.get(self.pno, [])
-        if not lista:
-            return
+        if not lista or not self.ver_marcas:
+            return          # lo que no se ve no se toca (ver toggle_ver_marcas)
         if self.modo != "seleccionar":
             self.set_modo("seleccionar")
         self.seleccion = list(range(len(lista)))
@@ -3427,6 +3486,10 @@ class Visor(ttk.Frame):
         if not nuevo:
             self._refrescar_panel()
             return
+        # "guia-" es de los numeros violetas, que se sacan al reabrir: una marca con ese
+        # nombre desaparecia.
+        if nuevo.startswith(A.guia.PREFIJO):
+            nuevo = "mi " + nuevo
         # Sin nombres repetidos: dos marcas con el mismo nombre se confundian
         # al reabrir (la frase de una terminaba en la otra).
         nuevo = self._nombre_libre(nuevo, marcas[0])
@@ -3632,7 +3695,7 @@ class Visor(ttk.Frame):
                                 bd=1, relief="solid", highlightthickness=0,
                                 spacing1=aire // 2, spacing3=aire - aire // 2)
         self._medidor.place(x=-20000, y=-20000, width=100, height=100)
-        self._editor_win = self.canvas.create_window(cx, cy, anchor="nw", window=self._editor,
+        self._editor_win = self.canvas.create_window(cx, cy, anchor="nw", window=self._editor, tags="editor",
                                                      width=A.ANCHO_MIN_NOTA * f * self.zoom)
         if texto:
             self._editor.insert("1.0", texto)
@@ -3780,6 +3843,9 @@ class Visor(ttk.Frame):
         self._editor_con_teclado = False
         self._actualizar_pie()
         self._programar_borrador()      # si se cancelo, el borrador no la guarda
+        if self._ajuste_pendiente:      # la ventana cambio de tamano mientras se escribia
+            self._ajuste_pendiente = False
+            self.after(1, self._al_redimensionar)
 
     def _nota_nueva(self, texto, xy, color):
         """La marca de una nota recien escrita en el cuadro."""
@@ -3796,6 +3862,26 @@ class Visor(ttk.Frame):
 
     # ------------------------------------------------------------ paginas ----
 
+    def _terminar_gesto(self):
+        if any(x is not None for x in (self._trazo, self._arrastrando, self._redimensionando,
+                                       self._marco_sel, self._borrando)):
+            self._soltar(None)
+
+    def _se_puede_ver(self, numero):
+        """False (y lo avisa abajo) si esa hoja no se puede leer: el archivo cambio o
+        esta danado. Se seguia viendo la hoja de antes, pero lo que se marcaba iba a
+        parar a la primera."""
+        try:
+            if self.doc.page_count and self.doc[numero].rect.width:
+                return True
+        except Exception as err:
+            errores.anotar(t("err_no_abrir") % os.path.basename(self.ruta), err)
+        self._no_esperar_texto()
+        self.entrada_pag.delete(0, "end")
+        self.entrada_pag.insert(0, str(self.pno + 1))
+        self.pie.config(text=t("pie_hoja_danada"))
+        return False
+
     def ir_pagina(self, numero, y=0.0):
         # Cerrar la nota ANTES de cambiar de pagina. Si se cierra despues (que es
         # lo que hace render), la nota a medio escribir se guarda en la pagina
@@ -3803,7 +3889,13 @@ class Visor(ttk.Frame):
         # flechas < > mientras se escribe.
         self._cerrar_editor(confirmar=True)
         numero = max(0, min(self.doc.page_count - 1, numero))
-        if numero == self.pno:
+        if numero == self.pno and self.doc.page_count:
+            return
+        # Con el boton apretado (un roce de la rueda a mitad de un trazo), lo que se
+        # estaba haciendo termina en SU hoja: el trazo pasaba a la otra y, si se estiraba
+        # una nota, se corria la que tenia el mismo numero en la hoja nueva.
+        self._terminar_gesto()
+        if not self._se_puede_ver(numero):
             return
         # Los indices de seleccion son de la pagina actual: al cambiar dejan de
         # significar nada y apuntarian a marcas equivocadas. Por lo mismo se
@@ -3884,6 +3976,7 @@ class Visor(ttk.Frame):
             self._borrador = None
         memoria.recordar_posicion(self.ruta, self.pno)
         memoria.borrar_borrador(self.ruta)
+        memoria.soltar()
         self._busqueda.update(q=None, faltan=[], buscando=0)
         self._olvidar_hojas()
         self._fotos, self._img_sel, self._provisoria = {}, [], None
@@ -4181,7 +4274,9 @@ class DialogoGuardado(tk.Toplevel):
         self.update_idletasks()
         x = app.winfo_rootx() + (app.winfo_width() - self.winfo_width()) // 2
         y = app.winfo_rooty() + 160
-        self.geometry("+%d+%d" % (max(0, x), max(0, y)))
+        # Sobre la ventana, tambien si esta en el monitor de la izquierda (ahi las
+        # posiciones son negativas y el cartel salia en la otra pantalla).
+        self.geometry("+%d+%d" % (max(app.winfo_rootx(), x), y))
         self.grab_set()
         self.focus_set()
 
@@ -4500,9 +4595,11 @@ class App(tk.Tk):
                 # disco lento, la espera larga (traerlo) es de el y no de la ventana.
                 # Si no puede, el error sale abajo.
                 apertura = self.nueva_apertura()
-                if self.lectura.listo():
-                    self.esperar(self.lectura, self.lectura.pedir(
-                        "abrir_ya", (apertura, ruta, clave)))
+                # Si el que lee esta ocupado con el PDF anterior (un escaneo son varios
+                # segundos), lo abre el otro: esperarlo dejaba la ventana sin responder.
+                quien = self.dibujo if self.lectura.ocupado() else self.lectura
+                if quien.listo():
+                    self.esperar(quien, quien.pedir("abrir_ya", (apertura, ruta, clave)))
                 try:
                     visor = Visor(self, ruta, clave, apertura)
                     break
@@ -4518,7 +4615,7 @@ class App(tk.Tk):
         except Exception as err:
             errores.anotar(t("err_no_abrir") % os.path.basename(ruta), err)
             if isinstance(err, (RuntimeError, pymupdf.mupdf.FzErrorBase)):
-                err = t("app_pdf_danado")       # antes: "Failed to open file... as type pdf"
+                err = t("app_pdf_danado" if os.path.exists(ruta) else "app_no_esta")       # antes: "Failed to open file... as type pdf"
             messagebox.showerror(t("app_no_abrir_titulo"),
                                  t("app_no_abrir_cuerpo") % (os.path.basename(ruta), err),
                                  parent=self)
